@@ -264,6 +264,13 @@ async def api_diff_sheets(url_a: str = Form(...), url_b: str = Form(...), creden
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/llm-status")
+async def llm_status():
+    """Check LLM availability."""
+    from ..llm import check_llm_available
+    return check_llm_available()
+
+
 @app.get("/api/health")
 async def health():
     """Health check endpoint."""

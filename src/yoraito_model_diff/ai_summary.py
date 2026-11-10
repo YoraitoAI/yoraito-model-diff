@@ -86,6 +86,11 @@ def generate_ai_summary(diff_result: DiffResult, llm_call: Callable[[str, str], 
     diff_text = build_diff_summary(diff_result)
 
     if llm_call is None:
+        # Try to get LLM from environment
+        from .llm import get_llm_call
+        llm_call = get_llm_call()
+
+    if llm_call is None:
         # Fallback: basic summary without AI
         return _basic_summary(diff_result)
 
