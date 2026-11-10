@@ -39,4 +39,4 @@ def test_cli_files_loaded(sample_xlsx, tmp_path):
     with redirect_stdout(f):
         main([str(sample_xlsx), str(sample_xlsx)])
     output = f.getvalue()
-    assert "Files loaded" in output
+    assert "File A:" in output

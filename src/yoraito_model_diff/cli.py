@@ -49,8 +49,18 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Error: file not found: {path_b}")
         sys.exit(1)
 
-    print(f"Files loaded: {path_a.name} vs {path_b.name}")
-    print("Diff engine coming in Slice 2. Parser coming in Slice 1.")
+    from .parser import parse_files
+
+    model_a, model_b = parse_files(path_a, path_b)
+
+    print(f"File A: {path_a.name} ({len(model_a.sheets)} sheets, {sum(len(s.cells) for s in model_a.sheets.values())} cells)")
+    print(f"File B: {path_b.name} ({len(model_b.sheets)} sheets, {sum(len(s.cells) for s in model_b.sheets.values())} cells)")
+    print()
+    for name, sheet in model_a.sheets.items():
+        print(f"  Sheet '{name}': {len(sheet.cells)} cells, dims={sheet.dimensions}, hidden={sheet.hidden}")
+    print()
+    for name, sheet in model_b.sheets.items():
+        print(f"  Sheet '{name}': {len(sheet.cells)} cells, dims={sheet.dimensions}, hidden={sheet.hidden}")
 
 
 if __name__ == "__main__":
