@@ -53,14 +53,47 @@ def main(argv: list[str] | None = None) -> None:
 
     model_a, model_b = parse_files(path_a, path_b)
 
+    from .parser import parse_files
+    from .diff import diff_models, diff_files
+
+    model_a, model_b = parse_files(path_a, path_b)
+    result = diff_models(model_a, model_b)
+
     print(f"File A: {path_a.name} ({len(model_a.sheets)} sheets, {sum(len(s.cells) for s in model_a.sheets.values())} cells)")
     print(f"File B: {path_b.name} ({len(model_b.sheets)} sheets, {sum(len(s.cells) for s in model_b.sheets.values())} cells)")
     print()
-    for name, sheet in model_a.sheets.items():
-        print(f"  Sheet '{name}': {len(sheet.cells)} cells, dims={sheet.dimensions}, hidden={sheet.hidden}")
+
+    if result.sheets_added:
+        print(f"Sheets added: {', '.join(result.sheets_added)}")
+    if result.sheets_removed:
+        print(f"Sheets removed: {', '.join(result.sheets_removed)}")
+    if result.sheets_unchanged:
+        print(f"Sheets unchanged: {', '.join(result.sheets_unchanged)}")
     print()
-    for name, sheet in model_b.sheets.items():
-        print(f"  Sheet '{name}': {len(sheet.cells)} cells, dims={sheet.dimensions}, hidden={sheet.hidden}")
+
+    print(f"Total changes: {result.total_changes}")
+    print(f"  Cells changed: {result.cells_changed}")
+    print(f"  Cells added: {result.cells_added}")
+    print(f"  Cells removed: {result.cells_removed}")
+    if result.cells_format_changed:
+        print(f"  Format changed: {result.cells_format_changed}")
+    print()
+
+    if result.cell_changes:
+        print("Changes:")
+        for change in result.cell_changes[:50]:  # Limit to 50 for console
+            if change.change_type == "changed":
+                print(f"  {change.sheet}!{change.cell_ref}: {change.old_value!r} -> {change.new_value!r}")
+                if change.old_formula or change.new_formula:
+                    print(f"    formula: {change.old_formula} -> {change.new_formula}")
+            elif change.change_type == "added":
+                print(f"  {change.sheet}!{change.cell_ref}: + {change.new_value!r}")
+            elif change.change_type == "removed":
+                print(f"  {change.sheet}!{change.cell_ref}: - {change.old_value!r}")
+            elif change.change_type == "format_changed":
+                print(f"  {change.sheet}!{change.cell_ref}: format {change.old_format} -> {change.new_format}")
+        if len(result.cell_changes) > 50:
+            print(f"  ... and {len(result.cell_changes) - 50} more changes")
 
 
 if __name__ == "__main__":
