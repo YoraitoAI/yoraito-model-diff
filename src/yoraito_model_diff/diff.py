@@ -33,6 +33,9 @@ class DiffResult:
     sheets_unchanged: list[str] = field(default_factory=list)
     cell_changes: list[CellChange] = field(default_factory=list)
     shifted: ShiftResult | None = None
+    named_ranges_added: list[str] = field(default_factory=list)
+    named_ranges_removed: list[str] = field(default_factory=list)
+    named_ranges_changed: list[tuple[str, str, str]] = field(default_factory=list)  # (name, old_ref, new_ref)
     total_changes: int = 0
     cells_changed: int = 0
     cells_added: int = 0
@@ -165,6 +168,17 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
     result.sheets_added = sorted(sheets_b - sheets_a)
     result.sheets_removed = sorted(sheets_a - sheets_b)
     result.sheets_unchanged = sorted(sheets_a & sheets_b)
+
+    # Diff named ranges
+    nr_a = set(model_a.named_ranges.keys())
+    nr_b = set(model_b.named_ranges.keys())
+    result.named_ranges_added = sorted(nr_b - nr_a)
+    result.named_ranges_removed = sorted(nr_a - nr_b)
+    for name in sorted(nr_a & nr_b):
+        old_ref = model_a.named_ranges[name].ref
+        new_ref = model_b.named_ranges[name].ref
+        if old_ref != new_ref:
+            result.named_ranges_changed.append((name, old_ref, new_ref))
 
     # Detect shifted references for common sheets
     shift_results = {}

@@ -51,10 +51,6 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1)
 
     from .parser import parse_files
-
-    model_a, model_b = parse_files(path_a, path_b)
-
-    from .parser import parse_files
     from .diff import diff_models, diff_files
 
     model_a, model_b = parse_files(path_a, path_b)
@@ -88,6 +84,16 @@ def main(argv: list[str] | None = None) -> None:
                 fc = compare_formulas(change.old_formula, change.new_formula)
                 if fc:
                     print(f"  {change.sheet}!{change.cell_ref}: {summarize_formula_change(fc)}")
+        print()
+
+    if result.named_ranges_added or result.named_ranges_removed or result.named_ranges_changed:
+        print("Named ranges:")
+        for name in result.named_ranges_added:
+            print(f"  + {name}: {model_b.named_ranges[name].ref}")
+        for name in result.named_ranges_removed:
+            print(f"  - {name}: {model_a.named_ranges[name].ref}")
+        for name, old_ref, new_ref in result.named_ranges_changed:
+            print(f"  ~ {name}: {old_ref} -> {new_ref}")
         print()
 
     if args.shifts and result.shifted:

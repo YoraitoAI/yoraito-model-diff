@@ -198,3 +198,56 @@ def test_number_format(tmp_path):
 
     model = parse_file(path)
     assert model.sheets["Sheet"].cells["A1"].number_format == "$#,##0.00"
+
+
+def test_named_ranges(tmp_path):
+    """Parse named ranges from workbook."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sheet1"
+    ws["A1"] = "Revenue"
+    ws["B1"] = 1000
+    # Add a named range
+    from openpyxl.workbook.defined_name import DefinedName
+    dn = DefinedName("RevenueCell", attr_text="Sheet1!$B$1")
+    wb.defined_names.add(dn)
+    path = tmp_path / "named.xlsx"
+    wb.save(path)
+
+    from yoraito_model_diff.parser import parse_file
+    model = parse_file(path)
+    assert "RevenueCell" in model.named_ranges
+    assert model.named_ranges["RevenueCell"].ref == "Sheet1!B1"
+
+
+def test_named_ranges_diff(tmp_path):
+    """Diff detects named range changes."""
+    wb_a = openpyxl.Workbook()
+    ws_a = wb_a.active
+    ws_a.title = "Sheet1"
+    ws_a["A1"] = "Revenue"
+    ws_a["B1"] = 1000
+    from openpyxl.workbook.defined_name import DefinedName
+    dn_a = DefinedName("RevenueCell", attr_text="Sheet1!$B$1")
+    wb_a.defined_names.add(dn_a)
+    path_a = tmp_path / "a.xlsx"
+    wb_a.save(path_a)
+
+    wb_b = openpyxl.Workbook()
+    ws_b = wb_b.active
+    ws_b.title = "Sheet1"
+    ws_b["A1"] = "Revenue"
+    ws_b["B1"] = 1200
+    dn_b = DefinedName("RevenueCell", attr_text="Sheet1!$B$1")
+    wb_b.defined_names.add(dn_b)
+    dn_b2 = DefinedName("NewRange", attr_text="Sheet1!$A$1")
+    wb_b.defined_names.add(dn_b2)
+    path_b = tmp_path / "b.xlsx"
+    wb_b.save(path_b)
+
+    from yoraito_model_diff.parser import parse_file
+    from yoraito_model_diff.diff import diff_models
+    model_a = parse_file(path_a)
+    model_b = parse_file(path_b)
+    result = diff_models(model_a, model_b)
+    assert "NewRange" in result.named_ranges_added

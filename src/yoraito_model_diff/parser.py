@@ -22,6 +22,14 @@ class Cell:
 
 
 @dataclass
+class NamedRange:
+    name: str
+    ref: str  # resolved cell reference (e.g., "Sheet1!A1" or "Sheet1!A1:B10")
+    scope: str = "workbook"  # "workbook" or sheet name
+    value: Any = None  # resolved value if single cell
+
+
+@dataclass
 class Sheet:
     name: str
     cells: dict[str, Cell] = field(default_factory=dict)
@@ -34,6 +42,7 @@ class Model:
     file_path: str
     file_hash: str
     sheets: dict[str, Sheet] = field(default_factory=dict)
+    named_ranges: dict[str, NamedRange] = field(default_factory=dict)
 
 
 def _file_hash(path: Path) -> str:
@@ -48,6 +57,23 @@ def parse_excel(path: Path) -> Model:
     """Parse an Excel file (.xlsx or .xls) into a Model."""
     wb = openpyxl.load_workbook(path, data_only=False)
     model = Model(file_path=str(path), file_hash=_file_hash(path))
+
+    # Extract named ranges
+    for name, defined_name in (wb.defined_names.items() if hasattr(wb.defined_names, 'items') else []):
+        try:
+            attr_text = defined_name.attr_text
+            # Resolve to cell reference
+            # attr_text is like "Sheet1!$A$1" or "Sheet1!$A$1:$B$10"
+            ref = attr_text.replace("$", "")
+            scope = "workbook"
+            if hasattr(defined_name, 'localSheetId') and defined_name.localSheetId is not None:
+                # Sheet-scoped named range
+                if defined_name.localSheetId < len(wb.sheetnames):
+                    scope = wb.sheetnames[defined_name.localSheetId]
+            model.named_ranges[name] = NamedRange(name=name, ref=ref, scope=scope)
+        except Exception:
+            # Skip unresolvable named ranges (e.g., #REF!)
+            pass
 
     for ws in wb.worksheets:
         sheet = Sheet(
