@@ -35,6 +35,16 @@ app = FastAPI(
     version="0.1.0",
 )
 
+# CORS for Excel/Sheets add-ins calling localhost
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # Static files
 static_dir = Path(__file__).parent / "static"
 if static_dir.exists():

@@ -44,7 +44,7 @@ def build():
         "--hidden-import", "duckdb",
         "--hidden-import", "openpyxl",
         "--hidden-import", "pandas",
-        "_debug_entry7.py",
+        "_debug_entry8.py",
     ]
 
     # Platform-specific adjustments

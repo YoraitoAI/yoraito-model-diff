@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>yoraito-model-diff — Git for Excel</title>
+<meta name="description" content="Diff two Excel/CSV financial models and see what changed. Free, open source, 100% local.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0a1a; color: #e0e0e0; }
+  .hero { text-align: center; padding: 80px 20px; background: linear-gradient(135deg, #1a1a2e 0%, #4361ee 100%); }
+  .hero h1 { font-size: 3rem; margin-bottom: 10px; }
+  .hero .subtitle { font-size: 1.3rem; color: #b0b0d0; margin-bottom: 30px; }
+  .hero .cta { display: inline-block; background: #28a745; color: white; padding: 15px 40px; border-radius: 8px; text-decoration: none; font-size: 1.2rem; font-weight: bold; }
+  .hero .cta:hover { background: #218838; }
+  .features { max-width: 1000px; margin: 60px auto; padding: 0 20px; }
+  .features h2 { text-align: center; margin-bottom: 40px; font-size: 2rem; }
+  .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 30px; }
+  .feature { background: #1a1a2e; border-radius: 12px; padding: 25px; }
+  .feature h3 { color: #4361ee; margin-bottom: 10px; }
+  .feature p { color: #b0b0d0; line-height: 1.6; }
+  .install { max-width: 700px; margin: 60px auto; padding: 0 20px; text-align: center; }
+  .install h2 { margin-bottom: 20px; }
+  .install code { display: block; background: #1a1a2e; padding: 15px; border-radius: 8px; margin: 10px 0; font-family: monospace; text-align: left; overflow-x: auto; }
+  .install .btn { display: inline-block; background: #4361ee; color: white; padding: 12px 30px; border-radius: 8px; text-decoration: none; margin: 10px; }
+  .footer { text-align: center; padding: 40px; color: #666; border-top: 1px solid #333; margin-top: 60px; }
+  .footer a { color: #4361ee; text-decoration: none; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1>yoraito-model-diff</h1>
+    <p class="subtitle">Git for Excel. See exactly what changed between two financial models.</p>
+    <a href="https://github.com/YoraitoAI/yoraito-model-diff/releases" class="cta">Download Free</a>
+    <p style="margin-top: 15px; color: #888;">MIT License · 100% Local · No Cloud · No Per-User Fees</p>
+  </div>
+
+  <div class="features">
+    <h2>Why yoraito-model-diff?</h2>
+    <div class="feature-grid">
+      <div class="feature">
+        <h3>Cell-Level Diff</h3>
+        <p>Compare every cell across two models. See changed values, added cells, removed cells, and format changes.</p>
+      </div>
+      <div class="feature">
+        <h3>Formula Analysis</h3>
+        <p>Detect formula changes, track dependency impact. Know which downstream cells are affected by a change.</p>
+      </div>
+      <div class="feature">
+        <h3>AI Summaries</h3>
+        <p>AI explains what changed in plain English. Bring your own AI (OpenAI, Anthropic, Ollama, Copilot).</p>
+      </div>
+      <div class="feature">
+        <h3>Shifted References</h3>
+        <p>LCS-based 2D diff detects row/column insertions. No false positives from shifted data.</p>
+      </div>
+      <div class="feature">
+        <h3>Version History</h3>
+        <p>Save, diff, rollback, and branch models. Like git, but for Excel. Stored locally in DuckDB.</p>
+      </div>
+      <div class="feature">
+        <h3>Multiple Exports</h3>
+        <p>Export diffs as HTML, Markdown, JSON, or PDF. Share with stakeholders in any format.</p>
+      </div>
+      <div class="feature">
+        <h3>Google Sheets</h3>
+        <p>Diff Google Sheets (public or authenticated). Same engine, same accuracy.</p>
+      </div>
+      <div class="feature">
+        <h3>100% Local</h3>
+        <p>Your data never leaves your computer. No cloud upload. No third-party sharing. Works offline.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="install">
+    <h2>Get Started in 30 Seconds</h2>
+    <p>Option 1: One-click installer (coming soon)</p>
+    <p>Option 2: pip install</p>
+    <code>pip install yoraito-model-diff[all]<br>yoraito-model-diff-web</code>
+    <p>Option 3: From source</p>
+    <code>git clone https://github.com/YoraitoAI/yoraito-model-diff.git<br>cd yoraito-model-diff<br>pip install -e ".[all]"<br>yoraito-model-diff-web</code>
+    <br>
+    <a href="https://github.com/YoraitoAI/yoraito-model-diff" class="btn">View on GitHub</a>
+  </div>
+
+  <div class="footer">
+    <p>Built by <a href="https://github.com/YoraitoAI">Yoraito</a> — open-source finance tools for accountants and PE finance teams.</p>
+    <p>MIT License · <a href="https://github.com/YoraitoAI/yoraito-model-diff">GitHub</a> · <a href="https://github.com/YoraitoAI/yoraito-model-diff/issues">Issues</a></p>
+  </div>
+</body>
+</html>
