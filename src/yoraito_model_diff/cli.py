@@ -118,6 +118,25 @@ def main(argv: list[str] | None = None) -> None:
         parser.print_help()
         return
 
+    # Handle Google Sheets diff
+    if args.sheets:
+        from .gsheets import parse_google_sheet
+        url_a, url_b = args.sheets
+        model_a = parse_google_sheet(url_a, public=True)
+        model_b = parse_google_sheet(url_b, public=True)
+        from .diff import diff_models
+        result = diff_models(model_a, model_b)
+        from .report import write_report
+        if args.format == "console":
+            write_report(result, None, "console")
+        else:
+            if not args.out:
+                print(f"Error: --out is required for {args.format} format")
+                return
+            write_report(result, args.out, args.format)
+            print(f"Report written to {args.out}")
+        return
+
     if args.sheets:
         print(f"Google Sheets diff: {args.sheets[0]} vs {args.sheets[1]}")
         print("Google Sheets support coming in v2. Use Excel files for now.")

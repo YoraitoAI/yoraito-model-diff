@@ -45,7 +45,7 @@ async def test_list_tools():
     assert "modeldiff_export" in names
     assert "modeldiff_version" in names
     assert "modeldiff_rollback" in names
-    assert len(names) == 6
+    assert len(names) == 7
 
 
 @pytest.mark.asyncio

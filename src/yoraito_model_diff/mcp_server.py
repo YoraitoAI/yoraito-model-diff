@@ -20,6 +20,7 @@ from .ai_summary import generate_ai_summary
 from .report import generate_markdown, generate_html, generate_json, write_report
 from .shifted import detect_shifts, summarize_shifts
 from .version import save_version, list_versions, diff_versions, VersionHistory
+from .gsheets import parse_google_sheet
 
 mcp = MCPServer("yoraito-model-diff")
 
@@ -262,6 +263,58 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, (str, int, float, bool)):
         return value
     return str(value)
+
+
+
+@mcp.tool()
+def modeldiff_compare_sheets(url_a: str, url_b: str, credentials_path: str = "") -> str:
+    """Diff two Google Sheets and return a summary of changes.
+
+    Args:
+        url_a: URL or ID of the first Google Sheet
+        url_b: URL or ID of the second Google Sheet
+        credentials_path: Optional path to service account JSON for authenticated access
+
+    Returns:
+        JSON string with diff summary.
+    """
+    if credentials_path:
+        model_a = parse_google_sheet(url_a, credentials_path=credentials_path)
+        model_b = parse_google_sheet(url_b, credentials_path=credentials_path)
+    else:
+        model_a = parse_google_sheet(url_a, public=True)
+        model_b = parse_google_sheet(url_b, public=True)
+
+    result = diff_models(model_a, model_b)
+
+    data = {
+        "url_a": url_a,
+        "url_b": url_b,
+        "summary": {
+            "total_changes": result.total_changes,
+            "cells_changed": result.cells_changed,
+            "cells_added": result.cells_added,
+            "cells_removed": result.cells_removed,
+            "cells_format_changed": result.cells_format_changed,
+        },
+        "sheets": {
+            "added": result.sheets_added,
+            "removed": result.sheets_removed,
+            "unchanged": result.sheets_unchanged,
+        },
+        "changes": [
+            {
+                "sheet": c.sheet,
+                "cell": c.cell_ref,
+                "type": c.change_type,
+                "old_value": _json_safe(c.old_value),
+                "new_value": _json_safe(c.new_value),
+            }
+            for c in result.cell_changes[:200]
+        ],
+    }
+    return json.dumps(data, indent=2, default=str)
+
 
 
 def main():
