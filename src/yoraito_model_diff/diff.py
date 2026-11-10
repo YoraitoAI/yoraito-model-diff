@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .parser import Model, Sheet, Cell
-from .shifted import detect_shifts, ShiftResult, summarize_shifts
+from yoraito_model_diff.parser import Model, Sheet, Cell
+from yoraito_model_diff.shifted import detect_shifts, ShiftResult, summarize_shifts
 
 
 @dataclass
@@ -267,7 +267,7 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
 
 def diff_files(path_a: str, path_b: str) -> DiffResult:
     """Parse two files and return a diff result."""
-    from .parser import parse_file
+    from yoraito_model_diff.parser import parse_file
     model_a = parse_file(path_a)
     model_b = parse_file(path_b)
     return diff_models(model_a, model_b)

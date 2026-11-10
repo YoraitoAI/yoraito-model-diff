@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .diff import DiffResult, CellChange
+from yoraito_model_diff.diff import DiffResult, CellChange
 
 
 def generate_console(result: DiffResult, show_formulas: bool = False, show_shifts: bool = False) -> str:

@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .parser import Model, Sheet, Cell
+from yoraito_model_diff.parser import Model, Sheet, Cell
 
 
 def _extract_sheet_id(url_or_id: str) -> str:

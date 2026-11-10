@@ -17,15 +17,15 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..parser import parse_file
-from ..diff import diff_models
-from ..formula import summarize_formula_change
-from ..impact import analyze_impact
-from ..ai_summary import generate_ai_summary
-from ..report import generate_markdown, generate_html, generate_json
-from ..shifted import detect_shifts
-from ..version import save_version, list_versions, diff_versions, VersionHistory
-from ..gsheets import parse_google_sheet
+from yoraito_model_diff.parser import parse_file
+from yoraito_model_diff.diff import diff_models
+from yoraito_model_diff.formula import summarize_formula_change
+from yoraito_model_diff.impact import analyze_impact
+from yoraito_model_diff.ai_summary import generate_ai_summary
+from yoraito_model_diff.report import generate_markdown, generate_html, generate_json
+from yoraito_model_diff.shifted import detect_shifts
+from yoraito_model_diff.version import save_version, list_versions, diff_versions, VersionHistory
+from yoraito_model_diff.gsheets import parse_google_sheet
 
 DEFAULT_PORT = 17842
 
@@ -199,12 +199,12 @@ async def api_export(format: str, file_a: UploadFile = File(...), file_b: Upload
             content = generate_json(result)
             return JSONResponse(content={"content": content, "format": "json"})
         elif format == "console":
-            from ..report import generate_console
+            from yoraito_model_diff.report import generate_console
             content = generate_console(result)
             return JSONResponse(content={"content": content, "format": "console"})
         elif format == "pdf":
             pdf_path = tmp_dir / "report.pdf"
-            from ..report import generate_pdf
+            from yoraito_model_diff.report import generate_pdf
             generate_pdf(result, str(pdf_path))
             return FileResponse(str(pdf_path), media_type="application/pdf", filename="diff_report.pdf")
     except Exception as e:
@@ -267,7 +267,7 @@ async def api_diff_sheets(url_a: str = Form(...), url_b: str = Form(...), creden
 @app.get("/api/llm-status")
 async def llm_status():
     """Check LLM availability."""
-    from ..llm import check_llm_available
+    from yoraito_model_diff.llm import check_llm_available
     return check_llm_available()
 
 

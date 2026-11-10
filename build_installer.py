@@ -32,25 +32,25 @@ def build():
         "--name", "yoraito-model-diff",
         "--onefile",
         "--noconfirm",
+        "--paths", "src",
         "--add-data", "src/yoraito_model_diff/web/static:yoraito_model_diff/web/static",
         "--hidden-import", "yoraito_model_diff.web.app",
         "--hidden-import", "yoraito_model_diff.mcp_server",
         "--hidden-import", "yoraito_model_diff.llm",
         "--hidden-import", "fastapi",
         "--hidden-import", "uvicorn",
+        "--hidden-import", "hypercorn",
         "--hidden-import", "mcp",
         "--hidden-import", "duckdb",
         "--hidden-import", "openpyxl",
         "--hidden-import", "pandas",
-        "--entry-point", "yoraito_model_diff.cli:main",
-        "src/yoraito_model_diff/cli.py",
+        "_debug_entry7.py",
     ]
 
     # Platform-specific adjustments
-    if sys.platform == "darwin":
-        cmd.insert(4, "--windowed")  # macOS app bundle
-    elif sys.platform == "win32":
-        cmd.insert(4, "--noconsole")  # Windows: no console window
+    # Insert before the script name (last element)
+    if sys.platform == "win32":
+        cmd.insert(-1, "--noconsole")  # Windows: no console window
 
     print("Building installer...")
     print("Command:", " ".join(cmd))

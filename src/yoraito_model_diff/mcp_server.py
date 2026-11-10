@@ -12,15 +12,15 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from .parser import parse_file
-from .diff import diff_models
-from .formula import summarize_formula_change
-from .impact import analyze_impact
-from .ai_summary import generate_ai_summary
-from .report import generate_markdown, generate_html, generate_json, write_report
-from .shifted import detect_shifts, summarize_shifts
-from .version import save_version, list_versions, diff_versions, VersionHistory
-from .gsheets import parse_google_sheet
+from yoraito_model_diff.parser import parse_file
+from yoraito_model_diff.diff import diff_models
+from yoraito_model_diff.formula import summarize_formula_change
+from yoraito_model_diff.impact import analyze_impact
+from yoraito_model_diff.ai_summary import generate_ai_summary
+from yoraito_model_diff.report import generate_markdown, generate_html, generate_json, write_report
+from yoraito_model_diff.shifted import detect_shifts, summarize_shifts
+from yoraito_model_diff.version import save_version, list_versions, diff_versions, VersionHistory
+from yoraito_model_diff.gsheets import parse_google_sheet
 
 mcp = MCPServer("yoraito-model-diff")
 
@@ -156,7 +156,7 @@ def modeldiff_impact(file_a: str, file_b: str, sheet: str, cell: str) -> str:
     model_b = parse_file(file_b)
     result = diff_models(model_a, model_b)
 
-    from .impact import analyze_impact
+    from yoraito_model_diff.impact import analyze_impact
     changed_cells = [(sheet, cell, "changed")]
     results = analyze_impact(model_b, changed_cells)
     if results:

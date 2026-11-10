@@ -11,8 +11,8 @@ from typing import Any, Optional
 
 import duckdb
 
-from .parser import parse_file, Model, Sheet, Cell
-from .diff import diff_models, DiffResult
+from yoraito_model_diff.parser import parse_file, Model, Sheet, Cell
+from yoraito_model_diff.diff import diff_models, DiffResult
 
 
 @dataclass

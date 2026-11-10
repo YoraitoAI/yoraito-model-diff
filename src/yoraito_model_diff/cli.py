@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("--author", default="user")
             p.add_argument("--branch", default="main")
             a = p.parse_args(rest)
-            from .version import save_version
+            from yoraito_model_diff.version import save_version
             version = save_version(a.file, a.message, a.author, branch=a.branch)
             print(f"Saved version: {version.version_id}")
             print(f"  File: {version.file_path}")
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("--branch", default=None)
             p.add_argument("--limit", type=int, default=20)
             a = p.parse_args(rest)
-            from .version import list_versions
+            from yoraito_model_diff.version import list_versions
             versions = list_versions(a.file, branch=a.branch)
             if not versions:
                 print("No versions found.")
@@ -76,9 +76,9 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("version_a")
             p.add_argument("version_b")
             a = p.parse_args(rest)
-            from .version import diff_versions
+            from yoraito_model_diff.version import diff_versions
             result = diff_versions(a.file, a.version_a, a.version_b)
-            from .report import generate_console
+            from yoraito_model_diff.report import generate_console
             print(generate_console(result))
             return
         elif cmd == "rollback":
@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("version_id")
             p.add_argument("--branch", default="main")
             a = p.parse_args(rest)
-            from .version import VersionHistory
+            from yoraito_model_diff.version import VersionHistory
             from pathlib import Path as _P
             db_path = str(_P(a.file).parent / ".model-diff-versions.duckdb")
             vh = VersionHistory(file_path=a.file, db_path=db_path)
@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("branch_name")
             p.add_argument("--from-version", default=None)
             a = p.parse_args(rest)
-            from .version import VersionHistory
+            from yoraito_model_diff.version import VersionHistory
             from pathlib import Path as _P
             db_path = str(_P(a.file).parent / ".model-diff-versions.duckdb")
             vh = VersionHistory(file_path=a.file, db_path=db_path)
@@ -115,7 +115,10 @@ def main(argv: list[str] | None = None) -> None:
 
     # Handle web subcommand
     if argv and argv[0] == "web":
-        from .web.app import main as web_main
+        try:
+            from .web.app import main as web_main
+        except (ImportError, SystemError):
+            from yoraito_model_diff.web.app import main as web_main
         # Parse remaining args for --port
         rest = argv[1:]
         port = None
@@ -134,13 +137,13 @@ def main(argv: list[str] | None = None) -> None:
 
     # Handle Google Sheets diff
     if args.sheets:
-        from .gsheets import parse_google_sheet
+        from yoraito_model_diff.gsheets import parse_google_sheet
         url_a, url_b = args.sheets
         model_a = parse_google_sheet(url_a, public=True)
         model_b = parse_google_sheet(url_b, public=True)
-        from .diff import diff_models
+        from yoraito_model_diff.diff import diff_models
         result = diff_models(model_a, model_b)
-        from .report import write_report
+        from yoraito_model_diff.report import write_report
         if args.format == "console":
             write_report(result, None, "console")
         else:
@@ -170,8 +173,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Error: file not found: {path_b}")
         sys.exit(1)
 
-    from .parser import parse_files
-    from .diff import diff_models, diff_files
+    from yoraito_model_diff.parser import parse_files
+    from yoraito_model_diff.diff import diff_models, diff_files
 
     model_a, model_b = parse_files(path_a, path_b)
     result = diff_models(model_a, model_b)
@@ -197,7 +200,7 @@ def main(argv: list[str] | None = None) -> None:
     print()
 
     if args.formulas:
-        from .formula import compare_formulas, summarize_formula_change
+        from yoraito_model_diff.formula import compare_formulas, summarize_formula_change
         print("Formula changes:")
         for change in result.cell_changes:
             if change.old_formula or change.new_formula:
@@ -217,15 +220,15 @@ def main(argv: list[str] | None = None) -> None:
         print()
 
     if args.shifts and result.shifted:
-        from .shifted import summarize_shifts
+        from yoraito_model_diff.shifted import summarize_shifts
         print("Shifted references:")
         for s in summarize_shifts(result.shifted):
             print(f"  {s}")
         print()
 
     if args.impact:
-        from .impact import analyze_impact_from_diff
-        from .parser import parse_file
+        from yoraito_model_diff.impact import analyze_impact_from_diff
+        from yoraito_model_diff.parser import parse_file
         model_b = parse_file(path_b)
         impacts = analyze_impact_from_diff(model_b, result)
         print("Impact analysis:")
@@ -240,14 +243,14 @@ def main(argv: list[str] | None = None) -> None:
         print()
 
     if args.ai_summary:
-        from .ai_summary import generate_ai_summary, get_llm_call
+        from yoraito_model_diff.ai_summary import generate_ai_summary, get_llm_call
         llm_call = get_llm_call()
         summary = generate_ai_summary(result, llm_call)
         print("AI Summary:")
         print(summary)
         print()
 
-    from .report import write_report
+    from yoraito_model_diff.report import write_report
 
     if args.format == "console":
         write_report(result, None, "console")

@@ -6,8 +6,8 @@ import json
 import os
 from typing import Any, Callable
 
-from .diff import DiffResult
-from .formula import compare_formulas, summarize_formula_change
+from yoraito_model_diff.diff import DiffResult
+from yoraito_model_diff.formula import compare_formulas, summarize_formula_change
 
 
 SYSTEM_PROMPT = """You are a financial model reviewer. Given a diff between two versions of a financial model (Excel workbook), explain what changed in plain English.
@@ -87,7 +87,7 @@ def generate_ai_summary(diff_result: DiffResult, llm_call: Callable[[str, str], 
 
     if llm_call is None:
         # Try to get LLM from environment
-        from .llm import get_llm_call
+        from yoraito_model_diff.llm import get_llm_call
         llm_call = get_llm_call()
 
     if llm_call is None:

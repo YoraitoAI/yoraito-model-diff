@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from .parser import Model, Sheet, Cell
+from yoraito_model_diff.parser import Model, Sheet, Cell
 
 
 @dataclass

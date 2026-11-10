@@ -7,8 +7,8 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any
 
-from .parser import Model, Sheet, Cell
-from .formula import extract_dependencies, parse_formula
+from yoraito_model_diff.parser import Model, Sheet, Cell
+from yoraito_model_diff.formula import extract_dependencies, parse_formula
 
 # Regex to match cell references
 CELL_REF_RE = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_.]*!)?\$?[A-Z]{1,3}\$?\d{1,7}")
