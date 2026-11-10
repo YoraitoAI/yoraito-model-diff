@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .parser import Model, Sheet, Cell
+from .shifted import detect_shifts, ShiftResult, summarize_shifts
 
 
 @dataclass
@@ -31,6 +32,7 @@ class DiffResult:
     sheets_removed: list[str] = field(default_factory=list)
     sheets_unchanged: list[str] = field(default_factory=list)
     cell_changes: list[CellChange] = field(default_factory=list)
+    shifted: ShiftResult | None = None
     total_changes: int = 0
     cells_changed: int = 0
     cells_added: int = 0
@@ -163,6 +165,19 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
     result.sheets_added = sorted(sheets_b - sheets_a)
     result.sheets_removed = sorted(sheets_a - sheets_b)
     result.sheets_unchanged = sorted(sheets_a & sheets_b)
+
+    # Detect shifted references for common sheets
+    shift_results = {}
+    for sheet_name in result.sheets_unchanged:
+        sheet_a = model_a.sheets[sheet_name]
+        sheet_b = model_b.sheets[sheet_name]
+        shift = detect_shifts(sheet_a, sheet_b)
+        if shift.row_shifts or shift.col_shifts:
+            shift_results[sheet_name] = shift
+
+    if shift_results:
+        # Use the first sheet's shift result (or combine)
+        result.shifted = list(shift_results.values())[0]
 
     # Diff cells in common sheets
     for sheet_name in result.sheets_unchanged:

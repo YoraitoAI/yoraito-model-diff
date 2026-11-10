@@ -19,6 +19,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", help="Output file path (for html, markdown, json, pdf)")
     parser.add_argument("--formulas", action="store_true", help="Show formula changes")
     parser.add_argument("--impact", action="store_true", help="Show impact analysis")
+    parser.add_argument("--shifts", action="store_true", help="Show shifted reference detection")
     parser.add_argument("--ai-summary", action="store_true", help="Generate AI summary")
     parser.add_argument("--sheets", nargs=2, metavar=("URL_A", "URL_B"),
                         help="Diff two Google Sheets by URL")
@@ -87,6 +88,13 @@ def main(argv: list[str] | None = None) -> None:
                 fc = compare_formulas(change.old_formula, change.new_formula)
                 if fc:
                     print(f"  {change.sheet}!{change.cell_ref}: {summarize_formula_change(fc)}")
+        print()
+
+    if args.shifts and result.shifted:
+        from .shifted import summarize_shifts
+        print("Shifted references:")
+        for s in summarize_shifts(result.shifted):
+            print(f"  {s}")
         print()
 
     if args.impact:
