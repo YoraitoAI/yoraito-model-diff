@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:type="TaskPaneApp">
+  <Id>a1b2c3d4-e5f6-7890-abcd-ef1234567890</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Yoraito</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="yoraito-model-diff"/>
+  <Description DefaultValue="Diff two Excel financial models. Local-first, no cloud."/>
+  <IconUrl DefaultValue="https://localhost:17842/static/icon.png"/>
+  <HighResolutionIconUrl DefaultValue="https://localhost:17842/static/icon.png"/>
+  <SupportUrl DefaultValue="https://github.com/YoraitoAI/yoraito-model-diff"/>
+  <AppDomains>
+    <AppDomain>localhost</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Workbook"/>
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://localhost:17842/static/excel-addin.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+</OfficeApp>

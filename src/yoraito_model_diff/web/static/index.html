@@ -30,6 +30,23 @@
     </div>
   </section>
 
+  <section class="gsheets-section" style="margin-bottom: 20px;">
+    <details>
+      <summary style="cursor: pointer; color: #4361ee; font-weight: bold;">Google Sheets Comparison</summary>
+      <div style="background: white; border-radius: 8px; padding: 15px; margin-top: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+        <div style="margin-bottom: 10px;">
+          <label>Sheet A URL/ID:</label>
+          <input type="text" id="gsheet-a" placeholder="https://docs.google.com/spreadsheets/d/..." style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; margin-top: 5px;">
+        </div>
+        <div style="margin-bottom: 10px;">
+          <label>Sheet B URL/ID:</label>
+          <input type="text" id="gsheet-b" placeholder="https://docs.google.com/spreadsheets/d/..." style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; margin-top: 5px;">
+        </div>
+        <button class="btn-primary" onclick="compareSheets()">Compare Sheets</button>
+      </div>
+    </details>
+  </section>
+
   <section class="loading" id="loading" style="display:none;">
     <div class="spinner"></div>
     <p>Analyzing models...</p>

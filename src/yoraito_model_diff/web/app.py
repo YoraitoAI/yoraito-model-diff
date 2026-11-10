@@ -213,6 +213,57 @@ async def api_export(format: str, file_a: UploadFile = File(...), file_b: Upload
         pass  # Don't clean up yet for PDF download
 
 
+@app.post("/api/diff-sheets")
+async def api_diff_sheets(url_a: str = Form(...), url_b: str = Form(...), credentials_path: str = Form("")):
+    """Diff two Google Sheets by URL."""
+    try:
+        if credentials_path:
+            model_a = parse_google_sheet(url_a, credentials_path=credentials_path)
+            model_b = parse_google_sheet(url_b, credentials_path=credentials_path)
+        else:
+            model_a = parse_google_sheet(url_a, public=True)
+            model_b = parse_google_sheet(url_b, public=True)
+
+        result = diff_models(model_a, model_b)
+
+        data = {
+            "url_a": url_a,
+            "url_b": url_b,
+            "summary": {
+                "total_changes": result.total_changes,
+                "cells_changed": result.cells_changed,
+                "cells_added": result.cells_added,
+                "cells_removed": result.cells_removed,
+                "cells_format_changed": result.cells_format_changed,
+            },
+            "sheets": {
+                "added": result.sheets_added,
+                "removed": result.sheets_removed,
+                "unchanged": result.sheets_unchanged,
+            },
+            "named_ranges": {
+                "added": result.named_ranges_added,
+                "removed": result.named_ranges_removed,
+                "changed": [{"name": n, "old_ref": o, "new_ref": n2} for n, o, n2 in result.named_ranges_changed],
+            },
+            "changes": [
+                {
+                    "sheet": c.sheet,
+                    "cell": c.cell_ref,
+                    "type": c.change_type,
+                    "old_value": _json_safe(c.old_value),
+                    "new_value": _json_safe(c.new_value),
+                    "old_formula": c.old_formula,
+                    "new_formula": c.new_formula,
+                }
+                for c in result.cell_changes
+            ],
+        }
+        return JSONResponse(content=data)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.get("/api/health")
 async def health():
     """Health check endpoint."""

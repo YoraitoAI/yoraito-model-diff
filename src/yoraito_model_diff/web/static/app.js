@@ -196,3 +196,34 @@ document.querySelectorAll('.btn-export').forEach(btn => {
         }
     });
 });
+
+
+async function compareSheets() {
+    const urlA = document.getElementById('gsheet-a').value.trim();
+    const urlB = document.getElementById('gsheet-b').value.trim();
+    if (!urlA || !urlB) {
+        alert('Please enter both Google Sheet URLs');
+        return;
+    }
+
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('results').style.display = 'none';
+
+    const formData = new FormData();
+    formData.append('url_a', urlA);
+    formData.append('url_b', urlB);
+
+    try {
+        const response = await fetch('/api/diff-sheets', { method: 'POST', body: formData });
+        if (!response.ok) {
+            const err = await response.json();
+            throw new Error(err.detail || 'Diff failed');
+        }
+        diffData = await response.json();
+        renderResults(diffData);
+    } catch (e) {
+        alert('Error: ' + e.message);
+    } finally {
+        document.getElementById('loading').style.display = 'none';
+    }
+}

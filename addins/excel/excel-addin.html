@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>yoraito-model-diff</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 15px; }
+  h2 { color: #4361ee; }
+  .btn { background: #4361ee; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; margin: 5px 0; width: 100%; font-size: 1rem; }
+  .btn:hover { background: #3a56d4; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .status { margin: 10px 0; padding: 10px; border-radius: 6px; }
+  .status.info { background: #e7f3ff; color: #004085; }
+  .status.error { background: #f8d7da; color: #721c24; }
+  .status.success { background: #d4edda; color: #155724; }
+  input[type="file"] { margin: 10px 0; width: 100%; }
+  .result-frame { width: 100%; height: 600px; border: 1px solid #ddd; border-radius: 6px; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h2>yoraito-model-diff</h2>
+  <p>Compare two Excel financial models. All processing runs locally.</p>
+
+  <div id="status" class="status info">Ready. Click "Compare with..." to select a second file.</div>
+
+  <button class="btn" id="btn-compare" onclick="compareModels()">Compare with Another File...</button>
+
+  <div id="file-picker" style="display:none;">
+    <p>Select the second model file:</p>
+    <input type="file" id="file-b" accept=".xlsx,.xls,.csv">
+    <button class="btn" onclick="runDiff()">Run Diff</button>
+  </div>
+
+  <iframe id="result-frame" class="result-frame" style="display:none;"></iframe>
+
+  <script>
+    Office.onReady(function(info) {
+      if (info.host === Office.HostType.Excel) {
+        document.getElementById('status').textContent = 'Connected to Excel. Ready to compare.';
+      }
+    });
+
+    let fileAData = null;
+
+    async function compareModels() {
+      document.getElementById('status').textContent = 'Reading current workbook...';
+      document.getElementById('status').className = 'status info';
+
+      try {
+        // Read current workbook
+        const workbook = await Excel.run(async (context) => {
+          const sheets = context.workbook.worksheets;
+          sheets.load('items');
+          await context.sync();
+          return context.workbook;
+        });
+
+        // Export current workbook as blob
+        const blob = await Office.context.document.getFileAsync(Office.FileType.Compressed, { sliceSize: 65536 });
+        // For simplicity, we'll use the file picker approach instead
+        document.getElementById('file-picker').style.display = 'block';
+        document.getElementById('status').textContent = 'Select the second file to compare.';
+      } catch (e) {
+        document.getElementById('status').textContent = 'Error reading workbook: ' + e.message;
+        document.getElementById('status').className = 'status error';
+      }
+    }
+
+    async function runDiff() {
+      const fileB = document.getElementById('file-b').files[0];
+      if (!fileB) {
+        alert('Please select a file');
+        return;
+      }
+
+      document.getElementById('status').textContent = 'Running diff...';
+      document.getElementById('status').className = 'status info';
+
+      try {
+        // Get current workbook as file
+        Office.context.document.getFileAsync(Office.FileType.Compressed, { sliceSize: 65536 }, async function(result) {
+          if (result.status === Office.AsyncResultStatus.Succeeded) {
+            const file = result.value;
+            const slices = [];
+            let index = 0;
+
+            // Read all slices
+            function readSlice() {
+              file.getSliceAsync(index, function(sliceResult) {
+                if (sliceResult.status === Office.AsyncResultStatus.Succeeded) {
+                  slices.push(sliceResult.value.data);
+                  index++;
+                  if (index < file.sliceCount) {
+                    readSlice();
+                  } else {
+                    file.closeAsync();
+                    sendToServer(slices, fileB);
+                  }
+                }
+              });
+            }
+            readSlice();
+          } else {
+            document.getElementById('status').textContent = 'Error reading file: ' + result.error.message;
+            document.getElementById('status').className = 'status error';
+          }
+        });
+      } catch (e) {
+        document.getElementById('status').textContent = 'Error: ' + e.message;
+        document.getElementById('status').className = 'status error';
+      }
+    }
+
+    async function sendToServer(slicesA, fileB) {
+      // Convert slices to blob
+      const blobA = new Blob(slicesA, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+      const formData = new FormData();
+      formData.append('file_a', blobA, 'current_workbook.xlsx');
+      formData.append('file_b', fileB);
+
+      try {
+        const response = await fetch('http://localhost:17842/api/diff', {
+          method: 'POST',
+          body: formData
+        });
+
+        if (!response.ok) {
+          const err = await response.json();
+          throw new Error(err.detail || 'Diff failed');
+        }
+
+        const data = await response.json();
+        document.getElementById('status').textContent = 'Diff complete! ' + data.summary.total_changes + ' changes found.';
+        document.getElementById('status').className = 'status success';
+
+        // Open results in new tab
+        window.open('http://localhost:17842', '_blank');
+      } catch (e) {
+        document.getElementById('status').textContent = 'Error: ' + e.message + '. Is the local server running? Start with: yoraito-model-diff-web';
+        document.getElementById('status').className = 'status error';
+      }
+    }
+  </script>
+</body>
+</html>
