@@ -91,6 +91,36 @@ yoraito-model-diff branch model.xlsx scenario-a
 yoraito-model-diff --sheets <url_a> <url_b>
 ```
 
+### Web App (Local)
+
+```bash
+# Start the local web app (opens browser at localhost:17842)
+yoraito-model-diff-web
+
+# Or via CLI
+yoraito-model-diff web
+
+# Custom port
+yoraito-model-diff web --port 9000
+# or
+YORAITO_PORT=9000 yoraito-model-diff-web
+```
+
+Upload two files in the browser, see the diff, export reports. 100% local — no cloud.
+
+### Excel Add-in
+
+1. Start the local server: `yoraito-model-diff-web`
+2. Sideload the add-in from `addins/excel/manifest.xml`
+3. Click "Compare Models" in the Excel ribbon
+4. Select a second file → diff runs locally
+
+### Google Sheets Add-in
+
+1. Start the local server: `yoraito-model-diff-web`
+2. Add the script from `addins/googlesheets/Code.gs` to your sheet
+3. Use menu: yoraito-model-diff > Compare with Another Sheet
+
 ### MCP Server
 
 ```bash
