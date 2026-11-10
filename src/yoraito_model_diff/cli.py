@@ -127,21 +127,16 @@ def main(argv: list[str] | None = None) -> None:
         print(summary)
         print()
 
-    if result.cell_changes:
-        print("Changes:")
-        for change in result.cell_changes[:50]:  # Limit to 50 for console
-            if change.change_type == "changed":
-                print(f"  {change.sheet}!{change.cell_ref}: {change.old_value!r} -> {change.new_value!r}")
-                if change.old_formula or change.new_formula:
-                    print(f"    formula: {change.old_formula} -> {change.new_formula}")
-            elif change.change_type == "added":
-                print(f"  {change.sheet}!{change.cell_ref}: + {change.new_value!r}")
-            elif change.change_type == "removed":
-                print(f"  {change.sheet}!{change.cell_ref}: - {change.old_value!r}")
-            elif change.change_type == "format_changed":
-                print(f"  {change.sheet}!{change.cell_ref}: format {change.old_format} -> {change.new_format}")
-        if len(result.cell_changes) > 50:
-            print(f"  ... and {len(result.cell_changes) - 50} more changes")
+    from .report import write_report
+
+    if args.format == "console":
+        write_report(result, None, "console")
+    else:
+        if not args.out:
+            print(f"Error: --out is required for {args.format} format")
+            sys.exit(1)
+        write_report(result, args.out, args.format)
+        print(f"Report written to {args.out}")
 
 
 if __name__ == "__main__":
