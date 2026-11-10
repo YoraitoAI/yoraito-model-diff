@@ -8,6 +8,8 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> None:
+    if argv is None:
+        argv = sys.argv[1:]
     parser = argparse.ArgumentParser(
         prog="yoraito-model-diff",
         description="Diff two Excel/CSV financial models and show what changed.",
@@ -24,6 +26,91 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--sheets", nargs=2, metavar=("URL_A", "URL_B"),
                         help="Diff two Google Sheets by URL")
     parser.add_argument("--version", action="version", version="%(prog)s 0.1.0.dev0")
+
+    # Handle version subcommands manually (before argparse)
+    version_cmds = {"save", "history", "vdiff", "rollback", "branch"}
+    if argv and argv[0] in version_cmds:
+        cmd = argv[0]
+        rest = argv[1:]
+        if cmd == "save":
+            import argparse as _ap
+            p = _ap.ArgumentParser(prog="yoraito-model-diff save")
+            p.add_argument("file")
+            p.add_argument("--message", "-m", default="")
+            p.add_argument("--author", default="user")
+            p.add_argument("--branch", default="main")
+            a = p.parse_args(rest)
+            from .version import save_version
+            version = save_version(a.file, a.message, a.author, branch=a.branch)
+            print(f"Saved version: {version.version_id}")
+            print(f"  File: {version.file_path}")
+            print(f"  Hash: {version.file_hash[:12]}...")
+            print(f"  Message: {version.message}")
+            print(f"  Branch: {version.branch}")
+            return
+        elif cmd == "history":
+            import argparse as _ap
+            p = _ap.ArgumentParser(prog="yoraito-model-diff history")
+            p.add_argument("file")
+            p.add_argument("--branch", default=None)
+            p.add_argument("--limit", type=int, default=20)
+            a = p.parse_args(rest)
+            from .version import list_versions
+            versions = list_versions(a.file, branch=a.branch)
+            if not versions:
+                print("No versions found.")
+                return
+            print(f"Version history for {a.file}:")
+            print()
+            for v in versions[:a.limit]:
+                print(f"  {v.version_id}  {str(v.created_at)[:19]}  {v.author}  [{v.branch}]")
+                if v.message:
+                    print(f"    {v.message}")
+                print()
+            return
+        elif cmd == "vdiff":
+            import argparse as _ap
+            p = _ap.ArgumentParser(prog="yoraito-model-diff vdiff")
+            p.add_argument("file")
+            p.add_argument("version_a")
+            p.add_argument("version_b")
+            a = p.parse_args(rest)
+            from .version import diff_versions
+            result = diff_versions(a.file, a.version_a, a.version_b)
+            from .report import generate_console
+            print(generate_console(result))
+            return
+        elif cmd == "rollback":
+            import argparse as _ap
+            p = _ap.ArgumentParser(prog="yoraito-model-diff rollback")
+            p.add_argument("file")
+            p.add_argument("version_id")
+            p.add_argument("--branch", default="main")
+            a = p.parse_args(rest)
+            from .version import VersionHistory
+            from pathlib import Path as _P
+            db_path = str(_P(a.file).parent / ".model-diff-versions.duckdb")
+            vh = VersionHistory(file_path=a.file, db_path=db_path)
+            version = vh.rollback(a.version_id, a.branch)
+            vh.close()
+            print(f"Rolled back to {a.version_id}")
+            print(f"New version: {version.version_id}")
+            return
+        elif cmd == "branch":
+            import argparse as _ap
+            p = _ap.ArgumentParser(prog="yoraito-model-diff branch")
+            p.add_argument("file")
+            p.add_argument("branch_name")
+            p.add_argument("--from-version", default=None)
+            a = p.parse_args(rest)
+            from .version import VersionHistory
+            from pathlib import Path as _P
+            db_path = str(_P(a.file).parent / ".model-diff-versions.duckdb")
+            vh = VersionHistory(file_path=a.file, db_path=db_path)
+            vh.create_branch(a.branch_name, a.from_version)
+            vh.close()
+            print(f"Created branch: {a.branch_name}")
+            return
 
     args = parser.parse_args(argv)
 
@@ -137,6 +224,7 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
         write_report(result, args.out, args.format)
         print(f"Report written to {args.out}")
+
 
 
 if __name__ == "__main__":
