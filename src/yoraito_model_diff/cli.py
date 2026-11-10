@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import os
 from pathlib import Path
 
 
@@ -111,6 +112,19 @@ def main(argv: list[str] | None = None) -> None:
             vh.close()
             print(f"Created branch: {a.branch_name}")
             return
+
+    # Handle web subcommand
+    if argv and argv[0] == "web":
+        from .web.app import main as web_main
+        # Parse remaining args for --port
+        rest = argv[1:]
+        port = None
+        if "--port" in rest:
+            idx = rest.index("--port")
+            port = rest[idx + 1]
+            os.environ["YORAITO_PORT"] = port
+        web_main()
+        return
 
     args = parser.parse_args(argv)
 

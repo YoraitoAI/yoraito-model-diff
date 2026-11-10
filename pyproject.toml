@@ -15,6 +15,7 @@ dependencies = [
 [project.scripts]
 yoraito-model-diff = "yoraito_model_diff.cli:main"
 yoraito-model-diff-mcp = "yoraito_model_diff.mcp_server:main"
+yoraito-model-diff-web = "yoraito_model_diff.web.app:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
@@ -22,6 +23,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 [project.optional-dependencies]
 ai = ["anthropic>=0.40", "openai>=1.0"]
 pdf = ["reportlab>=4.0"]
+web = ["fastapi>=0.110", "uvicorn>=0.27", "python-multipart>=0.0.9"]
 
 [build-system]
 requires = ["hatchling>=1.24"]

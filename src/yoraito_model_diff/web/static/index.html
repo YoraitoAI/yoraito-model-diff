@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>yoraito-model-diff</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>yoraito-model-diff</h1>
+    <p class="subtitle">Git for Excel — diff two financial models, see what changed</p>
+  </header>
+
+  <section class="upload-section">
+    <div class="upload-box" id="box-a">
+      <h3>Model A (Before)</h3>
+      <input type="file" id="file-a" accept=".xlsx,.xls,.csv">
+      <p class="file-name" id="name-a">No file selected</p>
+    </div>
+    <div class="upload-box" id="box-b">
+      <h3>Model B (After)</h3>
+      <input type="file" id="file-b" accept=".xlsx,.xls,.csv">
+      <p class="file-name" id="name-b">No file selected</p>
+    </div>
+    <div class="actions">
+      <button id="btn-diff" class="btn-primary">Compare Models</button>
+      <button id="btn-ai" class="btn-secondary" disabled>AI Summary</button>
+    </div>
+  </section>
+
+  <section class="loading" id="loading" style="display:none;">
+    <div class="spinner"></div>
+    <p>Analyzing models...</p>
+  </section>
+
+  <section class="results" id="results" style="display:none;">
+    <div class="summary-bar">
+      <div class="stat"><span class="stat-value" id="total-changes">0</span><span class="stat-label">Total Changes</span></div>
+      <div class="stat"><span class="stat-value" id="cells-changed">0</span><span class="stat-label">Changed</span></div>
+      <div class="stat"><span class="stat-value" id="cells-added">0</span><span class="stat-label">Added</span></div>
+      <div class="stat"><span class="stat-value" id="cells-removed">0</span><span class="stat-label">Removed</span></div>
+      <div class="stat"><span class="stat-value" id="format-changed">0</span><span class="stat-label">Format</span></div>
+    </div>
+
+    <div class="sheets-info" id="sheets-info"></div>
+    <div class="named-ranges" id="named-ranges"></div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="changes">Changes</button>
+      <button class="tab" data-tab="ai-summary">AI Summary</button>
+    </div>
+
+    <div class="tab-content" id="tab-changes">
+      <div class="filter-bar">
+        <input type="text" id="filter-input" placeholder="Filter by cell, sheet, or value...">
+        <select id="type-filter">
+          <option value="all">All types</option>
+          <option value="changed">Changed</option>
+          <option value="added">Added</option>
+          <option value="removed">Removed</option>
+          <option value="format_changed">Format</option>
+        </select>
+      </div>
+      <table class="diff-table" id="diff-table">
+        <thead>
+          <tr>
+            <th>Sheet</th>
+            <th>Cell</th>
+            <th>Change</th>
+            <th>Old Value</th>
+            <th>New Value</th>
+          </tr>
+        </thead>
+        <tbody id="diff-body"></tbody>
+      </table>
+    </div>
+
+    <div class="tab-content" id="tab-ai-summary" style="display:none;">
+      <div id="ai-content" class="ai-content">
+        <p>Click "AI Summary" to generate an AI-powered explanation of the changes.</p>
+      </div>
+    </div>
+
+    <div class="export-bar">
+      <button class="btn-export" data-format="markdown">Export Markdown</button>
+      <button class="btn-export" data-format="html">Export HTML</button>
+      <button class="btn-export" data-format="json">Export JSON</button>
+      <button class="btn-export" data-format="pdf">Export PDF</button>
+    </div>
+  </section>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
