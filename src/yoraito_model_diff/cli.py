@@ -89,6 +89,22 @@ def main(argv: list[str] | None = None) -> None:
                     print(f"  {change.sheet}!{change.cell_ref}: {summarize_formula_change(fc)}")
         print()
 
+    if args.impact:
+        from .impact import analyze_impact_from_diff
+        from .parser import parse_file
+        model_b = parse_file(path_b)
+        impacts = analyze_impact_from_diff(model_b, result)
+        print("Impact analysis:")
+        for imp in impacts:
+            if imp.impact_count > 0:
+                print(f"  {imp.sheet}!{imp.cell_ref}: {imp.impact_count} dependent(s){' (HIGH IMPACT)' if imp.is_high_impact else ''}")
+                if imp.impact_chain:
+                    for chain in imp.impact_chain[:3]:
+                        print(f"    chain: {' -> '.join(chain)}")
+        if not any(imp.impact_count > 0 for imp in impacts):
+            print("  No downstream dependents found.")
+        print()
+
     if result.cell_changes:
         print("Changes:")
         for change in result.cell_changes[:50]:  # Limit to 50 for console

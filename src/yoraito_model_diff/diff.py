@@ -65,6 +65,89 @@ def _cell_value_key(cell: Cell | None) -> tuple:
     return ("other", str(val))
 
 
+def detect_shifted_references(sheet_a: Sheet, sheet_b: Sheet) -> dict[str, tuple[int, int]]:
+    """Detect if cells shifted due to row/column insertion.
+
+    Returns a dict mapping cell_ref in sheet_a -> (row_offset, col_offset) in sheet_b
+    for cells that appear to have shifted.
+
+    Uses a simple heuristic: if a cell value in sheet_a matches a cell value in
+    sheet_b at a shifted position, and the original position is empty in sheet_b,
+    it's likely a shift.
+    """
+    shifts: dict[str, tuple[int, int]] = {}
+    from openpyxl.utils import get_column_letter, column_index_from_string
+
+    # Try to detect row shifts (inserted rows)
+    # Check if cells match at row+1, row+2, etc.
+    for max_offset in range(1, 6):
+        match_count = 0
+        total = 0
+        for ref_a, cell_a in sheet_a.cells.items():
+            if cell_a.value is None:
+                continue
+            # Parse ref
+            col_str = "".join(c for c in ref_a if c.isalpha())
+            row_num = int("".join(c for c in ref_a if c.isdigit()))
+            new_row = row_num + max_offset
+            new_ref = f"{col_str}{new_row}"
+            if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
+                if ref_a not in sheet_b.cells or sheet_b.cells[ref_a].value != cell_a.value:
+                    match_count += 1
+            total += 1
+        if total > 0 and match_count / total > 0.5:
+            # Likely a row shift of max_offset
+            for ref_a, cell_a in sheet_a.cells.items():
+                if cell_a.value is None:
+                    continue
+                col_str = "".join(c for c in ref_a if c.isalpha())
+                row_num = int("".join(c for c in ref_a if c.isdigit()))
+                new_ref = f"{col_str}{row_num + max_offset}"
+                if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
+                    if ref_a not in sheet_b.cells or sheet_b.cells.get(ref_a, Cell("", "")).value != cell_a.value:
+                        shifts[ref_a] = (max_offset, 0)
+            break
+
+    # Try to detect column shifts (inserted columns)
+    for max_offset in range(1, 6):
+        match_count = 0
+        total = 0
+        for ref_a, cell_a in sheet_a.cells.items():
+            if cell_a.value is None:
+                continue
+            col_str = "".join(c for c in ref_a if c.isalpha())
+            row_num = int("".join(c for c in ref_a if c.isdigit()))
+            try:
+                col_idx = column_index_from_string(col_str)
+            except ValueError:
+                continue
+            new_col_idx = col_idx + max_offset
+            new_col_str = get_column_letter(new_col_idx)
+            new_ref = f"{new_col_str}{row_num}"
+            if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
+                if ref_a not in sheet_b.cells or sheet_b.cells.get(ref_a, Cell("", "")).value != cell_a.value:
+                    match_count += 1
+            total += 1
+        if total > 0 and match_count / total > 0.5:
+            for ref_a, cell_a in sheet_a.cells.items():
+                if cell_a.value is None:
+                    continue
+                col_str = "".join(c for c in ref_a if c.isalpha())
+                row_num = int("".join(c for c in ref_a if c.isdigit()))
+                try:
+                    col_idx = column_index_from_string(col_str)
+                except ValueError:
+                    continue
+                new_col_str = get_column_letter(col_idx + max_offset)
+                new_ref = f"{new_col_str}{row_num}"
+                if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
+                    if ref_a not in sheet_b.cells or sheet_b.cells.get(ref_a, Cell("", "")).value != cell_a.value:
+                        shifts[ref_a] = (0, max_offset)
+            break
+
+    return shifts
+
+
 def diff_models(model_a: Model, model_b: Model) -> DiffResult:
     """Compare two models and return a diff result."""
     result = DiffResult(
