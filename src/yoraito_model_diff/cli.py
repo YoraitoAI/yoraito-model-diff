@@ -105,6 +105,14 @@ def main(argv: list[str] | None = None) -> None:
             print("  No downstream dependents found.")
         print()
 
+    if args.ai_summary:
+        from .ai_summary import generate_ai_summary, get_llm_call
+        llm_call = get_llm_call()
+        summary = generate_ai_summary(result, llm_call)
+        print("AI Summary:")
+        print(summary)
+        print()
+
     if result.cell_changes:
         print("Changes:")
         for change in result.cell_changes[:50]:  # Limit to 50 for console
