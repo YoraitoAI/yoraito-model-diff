@@ -79,6 +79,16 @@ def main(argv: list[str] | None = None) -> None:
         print(f"  Format changed: {result.cells_format_changed}")
     print()
 
+    if args.formulas:
+        from .formula import compare_formulas, summarize_formula_change
+        print("Formula changes:")
+        for change in result.cell_changes:
+            if change.old_formula or change.new_formula:
+                fc = compare_formulas(change.old_formula, change.new_formula)
+                if fc:
+                    print(f"  {change.sheet}!{change.cell_ref}: {summarize_formula_change(fc)}")
+        print()
+
     if result.cell_changes:
         print("Changes:")
         for change in result.cell_changes[:50]:  # Limit to 50 for console
