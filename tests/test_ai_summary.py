@@ -10,8 +10,9 @@ sys.path.insert(0, "src")
 from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.diff import diff_models, DiffResult
 from yoraito_model_diff.ai_summary import (
-    build_diff_summary, generate_ai_summary, _basic_summary, get_llm_call
+    build_diff_summary, generate_ai_summary, _basic_summary
 )
+from yoraito_model_diff.llm import get_llm_call
 
 
 def _make_model(path, data):
@@ -119,13 +120,48 @@ def test_generate_ai_summary_llm_failure():
     assert "Total changes:" in summary
 
 
-def test_get_llm_call():
-    """Test get_llm_call returns None when no LLM available."""
-    # Clear env vars
-    import os
-    for key in ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "LLM_BASE_URL"]:
-        os.environ.pop(key, None)
-    llm_call = get_llm_call()
-    # May or may not be None depending on local Ollama
-    # Just check it doesn't crash
-    assert llm_call is None or callable(llm_call)
+def test_get_llm_call_none_when_nothing_configured(monkeypatch):
+    """No YORAITO_AI_* settings and no local Ollama -> no LLM (and no crash)."""
+    import yoraito_model_diff.llm as llm
+    for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
+        monkeypatch.delenv(key, raising=False)
+
+    def no_ollama(*args, **kwargs):
+        raise OSError("connection refused")
+    monkeypatch.setattr(llm, "_fetch_json", no_ollama)
+    assert get_llm_call() is None
+
+
+def test_legacy_env_vars_are_ignored(monkeypatch):
+    """OPENAI_API_KEY alone must NOT enable an LLM (it would silently send data to a cloud provider)."""
+    import yoraito_model_diff.llm as llm
+    for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-should-be-ignored")
+    monkeypatch.setattr(llm, "_fetch_json", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    assert get_llm_call() is None
+
+
+def test_ollama_uses_installed_model_not_a_hardcoded_one(monkeypatch):
+    """Regression: the app asked Ollama for 'llama3.2' even when only another model was installed."""
+    import yoraito_model_diff.llm as llm
+    for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(llm, "_fetch_json", lambda url, timeout=2: {"models": [{"name": "qwen3.5:4b"}]})
+
+    captured = {}
+    monkeypatch.setattr(llm, "_make_openai_call", lambda key, base, model: captured.update(model=model, base=base) or (lambda s, u: ""))
+    assert get_llm_call() is not None
+    assert captured["model"] == "qwen3.5:4b"
+    assert captured["base"] == "http://localhost:11434/v1"
+
+
+def test_explicit_model_wins_over_autodetect(monkeypatch):
+    import yoraito_model_diff.llm as llm
+    monkeypatch.setenv("YORAITO_AI_PROVIDER", "ollama")
+    monkeypatch.setenv("YORAITO_AI_MODEL", "my-model")
+    monkeypatch.setattr(llm, "_fetch_json", lambda url, timeout=2: {"models": [{"name": "other"}]})
+    captured = {}
+    monkeypatch.setattr(llm, "_make_openai_call", lambda key, base, model: captured.update(model=model) or (lambda s, u: ""))
+    get_llm_call()
+    assert captured["model"] == "my-model"

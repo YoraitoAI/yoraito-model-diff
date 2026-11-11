@@ -15,8 +15,8 @@ def main(argv: list[str] | None = None) -> None:
         prog="yoraito-model-diff",
         description="Diff two Excel/CSV financial models and show what changed.",
     )
-    parser.add_argument("file_a", nargs="?", help="First model file (.xlsx, .xls, .csv)")
-    parser.add_argument("file_b", nargs="?", help="Second model file (.xlsx, .xls, .csv)")
+    parser.add_argument("file_a", nargs="?", help="First model file (.xlsx, .csv)")
+    parser.add_argument("file_b", nargs="?", help="Second model file (.xlsx, .csv)")
     parser.add_argument("--format", choices=["console", "html", "markdown", "json", "pdf"],
                         default="console", help="Output format (default: console)")
     parser.add_argument("--out", help="Output file path (for html, markdown, json, pdf)")
@@ -88,14 +88,14 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("version_id")
             p.add_argument("--branch", default="main")
             a = p.parse_args(rest)
-            from yoraito_model_diff.version import VersionHistory
-            from pathlib import Path as _P
-            db_path = str(_P(a.file).parent / ".model-diff-versions.duckdb")
+            from yoraito_model_diff.version import VersionHistory, default_db_path
+            db_path = default_db_path(a.file)
             vh = VersionHistory(file_path=a.file, db_path=db_path)
             version = vh.rollback(a.version_id, a.branch)
             vh.close()
             print(f"Rolled back to {a.version_id}")
             print(f"New version: {version.version_id}")
+            print("Note: version history was updated. The file on disk was NOT changed.")
             return
         elif cmd == "branch":
             import argparse as _ap
@@ -104,9 +104,8 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("branch_name")
             p.add_argument("--from-version", default=None)
             a = p.parse_args(rest)
-            from yoraito_model_diff.version import VersionHistory
-            from pathlib import Path as _P
-            db_path = str(_P(a.file).parent / ".model-diff-versions.duckdb")
+            from yoraito_model_diff.version import VersionHistory, default_db_path
+            db_path = default_db_path(a.file)
             vh = VersionHistory(file_path=a.file, db_path=db_path)
             vh.create_branch(a.branch_name, a.from_version)
             vh.close()
@@ -124,6 +123,9 @@ def main(argv: list[str] | None = None) -> None:
         port = None
         if "--port" in rest:
             idx = rest.index("--port")
+            if idx + 1 >= len(rest) or not rest[idx + 1].isdigit():
+                print("Error: --port needs a number, e.g. --port 9000")
+                sys.exit(1)
             port = rest[idx + 1]
             os.environ["YORAITO_PORT"] = port
         web_main()
@@ -154,11 +156,6 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Report written to {args.out}")
         return
 
-    if args.sheets:
-        print(f"Google Sheets diff: {args.sheets[0]} vs {args.sheets[1]}")
-        print("Google Sheets support coming in v2. Use Excel files for now.")
-        return
-
     if args.file_a is None or args.file_b is None:
         print("Error: both file_a and file_b are required")
         sys.exit(1)
@@ -187,6 +184,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Sheets added: {', '.join(result.sheets_added)}")
     if result.sheets_removed:
         print(f"Sheets removed: {', '.join(result.sheets_removed)}")
+    if result.sheets_renamed:
+        print("Sheets renamed: " + ", ".join(f"{o} -> {n}" for o, n in result.sheets_renamed))
     if result.sheets_unchanged:
         print(f"Sheets unchanged: {', '.join(result.sheets_unchanged)}")
     print()
@@ -243,9 +242,8 @@ def main(argv: list[str] | None = None) -> None:
         print()
 
     if args.ai_summary:
-        from yoraito_model_diff.ai_summary import generate_ai_summary, get_llm_call
-        llm_call = get_llm_call()
-        summary = generate_ai_summary(result, llm_call)
+        from yoraito_model_diff.ai_summary import generate_ai_summary
+        summary = generate_ai_summary(result)  # provider chosen by yoraito_model_diff.llm
         print("AI Summary:")
         print(summary)
         print()

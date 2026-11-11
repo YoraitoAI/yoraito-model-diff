@@ -6,11 +6,48 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from openpyxl.formula import Tokenizer
+from openpyxl.formula.tokenizer import TokenizerError
+
 # Regex to match cell references like A1, $B$2, A1:B10, Sheet1!A1
 CELL_REF_RE = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_.]*!)?\$?[A-Z]{1,3}\$?\d{1,7}(?::\$?[A-Z]{1,3}\$?\d{1,7})?")
 
 # Regex to match function names like SUM, AVERAGE, IF, VLOOKUP
 FUNCTION_RE = re.compile(r"\b([A-Z][A-Z0-9_.]*)\s*\(")
+
+# A whole operand that is a plain cell or A1:B2 range, optionally sheet-qualified ('My Sheet'!A1)
+CELL_OPERAND_RE = re.compile(
+    r"(?:(?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?"
+    r"\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?"
+)
+
+
+def _tokenize(formula: str):
+    """Tokens of a formula, or None if openpyxl cannot tokenize it (callers fall back to regex)."""
+    try:
+        return Tokenizer(formula).items
+    except TokenizerError:
+        return None
+
+
+def extract_references(formula: str) -> list[str]:
+    """Every reference-like operand in a formula, exactly as written.
+
+    Unlike a regex over the raw text this ignores string literals ("Q1 2024"),
+    function names (LOG10, ATAN2) and understands quoted sheet names. It also
+    returns whole-column/row ranges (A:A, 2:3) and defined names (GrowthRate),
+    which the caller must resolve.
+    """
+    if not formula or not formula.startswith("="):
+        return []
+    tokens = _tokenize(formula)
+    if tokens is None:
+        return [m.group(0) for m in CELL_REF_RE.finditer(formula)]
+    refs: list[str] = []
+    for tok in tokens:
+        if tok.type == "OPERAND" and tok.subtype == "RANGE" and tok.value not in refs:
+            refs.append(tok.value)
+    return refs
 
 
 @dataclass
@@ -50,22 +87,27 @@ def parse_formula(formula: str) -> FormulaInfo:
         return FormulaInfo(raw=formula or "")
 
     info = FormulaInfo(raw=formula)
+    tokens = _tokenize(formula)
 
-    # Extract functions
-    for match in FUNCTION_RE.finditer(formula):
-        func = match.group(1).upper()
+    if tokens is None:
+        # Fallback for formulas openpyxl cannot tokenize
+        func_names = [m.group(1).upper() for m in FUNCTION_RE.finditer(formula)]
+        operands = [m.group(0) for m in CELL_REF_RE.finditer(formula)]
+    else:
+        func_names = [t.value[:-1].upper() for t in tokens if t.type == "FUNC" and t.subtype == "OPEN"]
+        operands = [t.value for t in tokens
+                    if t.type == "OPERAND" and t.subtype == "RANGE" and CELL_OPERAND_RE.fullmatch(t.value)]
+
+    for func in func_names:
         if func not in info.functions:
             info.functions.append(func)
 
-    # Extract cell references and ranges
-    for match in CELL_REF_RE.finditer(formula):
-        ref = match.group(0)
+    for ref in operands:
         if ":" in ref:
             if ref not in info.range_refs:
                 info.range_refs.append(ref)
-        else:
-            if ref not in info.cell_refs:
-                info.cell_refs.append(ref)
+        elif ref not in info.cell_refs:
+            info.cell_refs.append(ref)
 
     # Categorize
     agg_funcs = {"SUM", "AVERAGE", "COUNT", "COUNTA", "MAX", "MIN", "MEDIAN", "STDEV", "VAR"}

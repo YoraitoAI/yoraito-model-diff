@@ -31,6 +31,7 @@ class DiffResult:
     sheets_added: list[str] = field(default_factory=list)
     sheets_removed: list[str] = field(default_factory=list)
     sheets_unchanged: list[str] = field(default_factory=list)
+    sheets_renamed: list[tuple[str, str]] = field(default_factory=list)  # (old_name, new_name), matched heuristically by content
     cell_changes: list[CellChange] = field(default_factory=list)
     shifted: ShiftResult | None = None
     named_ranges_added: list[str] = field(default_factory=list)
@@ -48,6 +49,8 @@ class DiffResult:
             parts.append(f"Sheets added: {', '.join(self.sheets_added)}")
         if self.sheets_removed:
             parts.append(f"Sheets removed: {', '.join(self.sheets_removed)}")
+        if self.sheets_renamed:
+            parts.append("Sheets renamed: " + ", ".join(f"{o} -> {n}" for o, n in self.sheets_renamed))
         parts.append(f"Cells changed: {self.cells_changed}")
         parts.append(f"Cells added: {self.cells_added}")
         parts.append(f"Cells removed: {self.cells_removed}")
@@ -70,87 +73,99 @@ def _cell_value_key(cell: Cell | None) -> tuple:
     return ("other", str(val))
 
 
-def detect_shifted_references(sheet_a: Sheet, sheet_b: Sheet) -> dict[str, tuple[int, int]]:
-    """Detect if cells shifted due to row/column insertion.
+def _sheet_similarity(sheet_a: Sheet, sheet_b: Sheet) -> float:
+    """Share of cells (relative to the larger sheet) with the same address and same content."""
+    if not sheet_a.cells or not sheet_b.cells:
+        return 0.0
+    same = 0
+    for ref, cell_a in sheet_a.cells.items():
+        cell_b = sheet_b.cells.get(ref)
+        if cell_b is not None and _cell_value_key(cell_a) == _cell_value_key(cell_b):
+            same += 1
+    return same / max(len(sheet_a.cells), len(sheet_b.cells))
 
-    Returns a dict mapping cell_ref in sheet_a -> (row_offset, col_offset) in sheet_b
-    for cells that appear to have shifted.
 
-    Uses a simple heuristic: if a cell value in sheet_a matches a cell value in
-    sheet_b at a shifted position, and the original position is empty in sheet_b,
-    it's likely a shift.
-    """
-    shifts: dict[str, tuple[int, int]] = {}
-    from openpyxl.utils import get_column_letter, column_index_from_string
+def _match_renamed_sheets(model_a: Model, model_b: Model, removed: list[str], added: list[str],
+                          threshold: float = 0.5) -> list[tuple[str, str]]:
+    """Pair removed/added sheets whose contents are largely the same (a heuristic rename)."""
+    candidates = []
+    for name_a in removed:
+        for name_b in added:
+            score = _sheet_similarity(model_a.sheets[name_a], model_b.sheets[name_b])
+            if score >= threshold:
+                candidates.append((score, name_a, name_b))
+    candidates.sort(key=lambda c: (-c[0], c[1], c[2]))
+    pairs, used_a, used_b = [], set(), set()
+    for _, name_a, name_b in candidates:
+        if name_a in used_a or name_b in used_b:
+            continue
+        pairs.append((name_a, name_b))
+        used_a.add(name_a)
+        used_b.add(name_b)
+    return sorted(pairs)
 
-    # Try to detect row shifts (inserted rows)
-    # Check if cells match at row+1, row+2, etc.
-    for max_offset in range(1, 6):
-        match_count = 0
-        total = 0
-        for ref_a, cell_a in sheet_a.cells.items():
-            if cell_a.value is None:
-                continue
-            # Parse ref
-            col_str = "".join(c for c in ref_a if c.isalpha())
-            row_num = int("".join(c for c in ref_a if c.isdigit()))
-            new_row = row_num + max_offset
-            new_ref = f"{col_str}{new_row}"
-            if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
-                if ref_a not in sheet_b.cells or sheet_b.cells[ref_a].value != cell_a.value:
-                    match_count += 1
-            total += 1
-        if total > 0 and match_count / total > 0.5:
-            # Likely a row shift of max_offset
-            for ref_a, cell_a in sheet_a.cells.items():
-                if cell_a.value is None:
-                    continue
-                col_str = "".join(c for c in ref_a if c.isalpha())
-                row_num = int("".join(c for c in ref_a if c.isdigit()))
-                new_ref = f"{col_str}{row_num + max_offset}"
-                if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
-                    if ref_a not in sheet_b.cells or sheet_b.cells.get(ref_a, Cell("", "")).value != cell_a.value:
-                        shifts[ref_a] = (max_offset, 0)
-            break
 
-    # Try to detect column shifts (inserted columns)
-    for max_offset in range(1, 6):
-        match_count = 0
-        total = 0
-        for ref_a, cell_a in sheet_a.cells.items():
-            if cell_a.value is None:
-                continue
-            col_str = "".join(c for c in ref_a if c.isalpha())
-            row_num = int("".join(c for c in ref_a if c.isdigit()))
-            try:
-                col_idx = column_index_from_string(col_str)
-            except ValueError:
-                continue
-            new_col_idx = col_idx + max_offset
-            new_col_str = get_column_letter(new_col_idx)
-            new_ref = f"{new_col_str}{row_num}"
-            if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
-                if ref_a not in sheet_b.cells or sheet_b.cells.get(ref_a, Cell("", "")).value != cell_a.value:
-                    match_count += 1
-            total += 1
-        if total > 0 and match_count / total > 0.5:
-            for ref_a, cell_a in sheet_a.cells.items():
-                if cell_a.value is None:
-                    continue
-                col_str = "".join(c for c in ref_a if c.isalpha())
-                row_num = int("".join(c for c in ref_a if c.isdigit()))
-                try:
-                    col_idx = column_index_from_string(col_str)
-                except ValueError:
-                    continue
-                new_col_str = get_column_letter(col_idx + max_offset)
-                new_ref = f"{new_col_str}{row_num}"
-                if new_ref in sheet_b.cells and sheet_b.cells[new_ref].value == cell_a.value:
-                    if ref_a not in sheet_b.cells or sheet_b.cells.get(ref_a, Cell("", "")).value != cell_a.value:
-                        shifts[ref_a] = (0, max_offset)
-            break
+def _diff_sheet(result: DiffResult, label: str, sheet_a: Sheet, sheet_b: Sheet) -> None:
+    """Cell-level diff of one sheet pair; ``label`` is the sheet name reported on each change."""
+    cells_a = set(sheet_a.cells.keys())
+    cells_b = set(sheet_b.cells.keys())
 
-    return shifts
+    for ref in sorted(cells_a - cells_b):
+        cell = sheet_a.cells[ref]
+        result.cell_changes.append(CellChange(
+            sheet=label,
+            cell_ref=ref,
+            change_type="removed",
+            old_value=cell.value,
+            old_formula=cell.formula,
+            old_format=cell.number_format,
+        ))
+        result.cells_removed += 1
+
+    for ref in sorted(cells_b - cells_a):
+        cell = sheet_b.cells[ref]
+        result.cell_changes.append(CellChange(
+            sheet=label,
+            cell_ref=ref,
+            change_type="added",
+            new_value=cell.value,
+            new_formula=cell.formula,
+            new_format=cell.number_format,
+        ))
+        result.cells_added += 1
+
+    for ref in sorted(cells_a & cells_b):
+        cell_a = sheet_a.cells[ref]
+        cell_b = sheet_b.cells[ref]
+
+        value_changed = _cell_value_key(cell_a) != _cell_value_key(cell_b)
+        formula_changed = cell_a.formula != cell_b.formula
+        format_changed = cell_a.number_format != cell_b.number_format
+
+        if value_changed or formula_changed:
+            result.cell_changes.append(CellChange(
+                sheet=label,
+                cell_ref=ref,
+                change_type="changed",
+                old_value=cell_a.value,
+                new_value=cell_b.value,
+                old_formula=cell_a.formula,
+                new_formula=cell_b.formula,
+                old_format=cell_a.number_format,
+                new_format=cell_b.number_format,
+            ))
+            result.cells_changed += 1
+        elif format_changed:
+            result.cell_changes.append(CellChange(
+                sheet=label,
+                cell_ref=ref,
+                change_type="format_changed",
+                old_value=cell_a.value,
+                new_value=cell_b.value,
+                old_format=cell_a.number_format,
+                new_format=cell_b.number_format,
+            ))
+            result.cells_format_changed += 1
 
 
 def diff_models(model_a: Model, model_b: Model) -> DiffResult:
@@ -165,9 +180,14 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
     sheets_a = set(model_a.sheets.keys())
     sheets_b = set(model_b.sheets.keys())
 
-    result.sheets_added = sorted(sheets_b - sheets_a)
-    result.sheets_removed = sorted(sheets_a - sheets_b)
+    removed = sorted(sheets_a - sheets_b)
+    added = sorted(sheets_b - sheets_a)
     result.sheets_unchanged = sorted(sheets_a & sheets_b)
+    result.sheets_renamed = _match_renamed_sheets(model_a, model_b, removed, added)
+    renamed_old = {o for o, _ in result.sheets_renamed}
+    renamed_new = {n for _, n in result.sheets_renamed}
+    result.sheets_removed = [n for n in removed if n not in renamed_old]
+    result.sheets_added = [n for n in added if n not in renamed_new]
 
     # Diff named ranges
     nr_a = set(model_a.named_ranges.keys())
@@ -180,88 +200,24 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
         if old_ref != new_ref:
             result.named_ranges_changed.append((name, old_ref, new_ref))
 
-    # Detect shifted references for common sheets
-    shift_results = {}
-    for sheet_name in result.sheets_unchanged:
-        sheet_a = model_a.sheets[sheet_name]
-        sheet_b = model_b.sheets[sheet_name]
-        shift = detect_shifts(sheet_a, sheet_b)
+    # Sheet pairs to compare cell by cell: same-name sheets, plus detected renames
+    pairs = [(name, name, name) for name in result.sheets_unchanged]
+    pairs += [(old, new, new) for old, new in result.sheets_renamed]
+
+    # Detect shifted references (reported for information; cells are still compared by address)
+    for old, new, _label in pairs:
+        shift = detect_shifts(model_a.sheets[old], model_b.sheets[new])
         if shift.row_shifts or shift.col_shifts:
-            shift_results[sheet_name] = shift
+            result.shifted = shift  # first sheet with a shift wins
+            break
 
-    if shift_results:
-        # Use the first sheet's shift result (or combine)
-        result.shifted = list(shift_results.values())[0]
+    for old, new, label in pairs:
+        _diff_sheet(result, label, model_a.sheets[old], model_b.sheets[new])
 
-    # Diff cells in common sheets
-    for sheet_name in result.sheets_unchanged:
-        sheet_a = model_a.sheets[sheet_name]
-        sheet_b = model_b.sheets[sheet_name]
-
-        cells_a = set(sheet_a.cells.keys())
-        cells_b = set(sheet_b.cells.keys())
-
-        # Removed cells
-        for ref in sorted(cells_a - cells_b):
-            cell = sheet_a.cells[ref]
-            result.cell_changes.append(CellChange(
-                sheet=sheet_name,
-                cell_ref=ref,
-                change_type="removed",
-                old_value=cell.value,
-                old_formula=cell.formula,
-                old_format=cell.number_format,
-            ))
-            result.cells_removed += 1
-
-        # Added cells
-        for ref in sorted(cells_b - cells_a):
-            cell = sheet_b.cells[ref]
-            result.cell_changes.append(CellChange(
-                sheet=sheet_name,
-                cell_ref=ref,
-                change_type="added",
-                new_value=cell.value,
-                new_formula=cell.formula,
-                new_format=cell.number_format,
-            ))
-            result.cells_added += 1
-
-        # Changed cells
-        for ref in sorted(cells_a & cells_b):
-            cell_a = sheet_a.cells[ref]
-            cell_b = sheet_b.cells[ref]
-
-            value_changed = _cell_value_key(cell_a) != _cell_value_key(cell_b)
-            formula_changed = cell_a.formula != cell_b.formula
-            format_changed = cell_a.number_format != cell_b.number_format
-
-            if value_changed or formula_changed:
-                result.cell_changes.append(CellChange(
-                    sheet=sheet_name,
-                    cell_ref=ref,
-                    change_type="changed",
-                    old_value=cell_a.value,
-                    new_value=cell_b.value,
-                    old_formula=cell_a.formula,
-                    new_formula=cell_b.formula,
-                    old_format=cell_a.number_format,
-                    new_format=cell_b.number_format,
-                ))
-                result.cells_changed += 1
-            elif format_changed:
-                result.cell_changes.append(CellChange(
-                    sheet=sheet_name,
-                    cell_ref=ref,
-                    change_type="format_changed",
-                    old_value=cell_a.value,
-                    new_value=cell_b.value,
-                    old_format=cell_a.number_format,
-                    new_format=cell_b.number_format,
-                ))
-                result.cells_format_changed += 1
-
-    result.total_changes = result.cells_changed + result.cells_added + result.cells_removed + result.cells_format_changed
+    # A sheet that was added, removed or renamed is itself a change: never report "0 changes" for it.
+    sheet_level_changes = len(result.sheets_added) + len(result.sheets_removed) + len(result.sheets_renamed)
+    result.total_changes = (result.cells_changed + result.cells_added + result.cells_removed
+                            + result.cells_format_changed + sheet_level_changes)
     return result
 
 

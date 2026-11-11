@@ -21,6 +21,8 @@ def generate_console(result: DiffResult, show_formulas: bool = False, show_shift
         lines.append(f"Sheets added: {', '.join(result.sheets_added)}")
     if result.sheets_removed:
         lines.append(f"Sheets removed: {', '.join(result.sheets_removed)}")
+    if result.sheets_renamed:
+        lines.append("Sheets renamed: " + ", ".join(f"{o} -> {n}" for o, n in result.sheets_renamed))
     if result.sheets_unchanged:
         lines.append(f"Sheets unchanged: {', '.join(result.sheets_unchanged)}")
     lines.append("")
@@ -89,6 +91,8 @@ def generate_markdown(result: DiffResult) -> str:
         lines.append(f"**Sheets added:** {', '.join(result.sheets_added)}")
     if result.sheets_removed:
         lines.append(f"**Sheets removed:** {', '.join(result.sheets_removed)}")
+    if result.sheets_renamed:
+        lines.append("**Sheets renamed:** " + ", ".join(f"{o} -> {n}" for o, n in result.sheets_renamed))
     if result.sheets_unchanged:
         lines.append(f"**Sheets unchanged:** {', '.join(result.sheets_unchanged)}")
     lines.append("")
@@ -163,6 +167,7 @@ def generate_json(result: DiffResult) -> str:
             "added": result.sheets_added,
             "removed": result.sheets_removed,
             "unchanged": result.sheets_unchanged,
+            "renamed": [{"old": o, "new": n} for o, n in result.sheets_renamed],
         },
         "named_ranges": {
             "added": result.named_ranges_added,
@@ -215,8 +220,8 @@ def generate_html(result: DiffResult) -> str:
     html.append(".summary { font-weight: bold; }")
     html.append("</style></head><body>")
     html.append("<h1>Model Diff Report</h1>")
-    html.append(f"<p><strong>File A:</strong> {result.file_a}</p>")
-    html.append(f"<p><strong>File B:</strong> {result.file_b}</p>")
+    html.append(f"<p><strong>File A:</strong> {_html_escape(result.file_a)}</p>")
+    html.append(f"<p><strong>File B:</strong> {_html_escape(result.file_b)}</p>")
     html.append(f"<p><strong>Generated:</strong> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>")
 
     html.append("<h2>Summary</h2>")
@@ -231,19 +236,22 @@ def generate_html(result: DiffResult) -> str:
     html.append("</table>")
 
     if result.sheets_added:
-        html.append(f"<p><strong>Sheets added:</strong> {', '.join(result.sheets_added)}</p>")
+        html.append(f"<p><strong>Sheets added:</strong> {_html_escape(', '.join(result.sheets_added))}</p>")
     if result.sheets_removed:
-        html.append(f"<p><strong>Sheets removed:</strong> {', '.join(result.sheets_removed)}</p>")
+        html.append(f"<p><strong>Sheets removed:</strong> {_html_escape(', '.join(result.sheets_removed))}</p>")
+    if result.sheets_renamed:
+        renamed = ", ".join(f"{o} -> {n}" for o, n in result.sheets_renamed)
+        html.append(f"<p><strong>Sheets renamed:</strong> {_html_escape(renamed)}</p>")
 
     if result.named_ranges_added or result.named_ranges_removed or result.named_ranges_changed:
         html.append("<h2>Named Ranges</h2>")
         html.append("<ul>")
         for name in result.named_ranges_added:
-            html.append(f"<li><span class='added'>+ {name}</span></li>")
+            html.append(f"<li><span class='added'>+ {_html_escape(name)}</span></li>")
         for name in result.named_ranges_removed:
-            html.append(f"<li><span class='removed'>- {name}</span></li>")
+            html.append(f"<li><span class='removed'>- {_html_escape(name)}</span></li>")
         for name, old_ref, new_ref in result.named_ranges_changed:
-            html.append(f"<li><span class='changed'>~ {name}: {old_ref} -&gt; {new_ref}</span></li>")
+            html.append(f"<li><span class='changed'>~ {_html_escape(name)}: {_html_escape(old_ref)} -&gt; {_html_escape(new_ref)}</span></li>")
         html.append("</ul>")
 
     if result.cell_changes:
@@ -254,21 +262,21 @@ def generate_html(result: DiffResult) -> str:
             by_sheet.setdefault(change.sheet, []).append(change)
 
         for sheet, changes in by_sheet.items():
-            html.append(f"<h3>{sheet}</h3>")
+            html.append(f"<h3>{_html_escape(sheet)}</h3>")
             html.append("<table>")
             html.append("<tr><th>Cell</th><th>Change</th><th>Old Value</th><th>New Value</th></tr>")
             for change in changes[:100]:
                 css_class = change.change_type.replace("_", "-")
                 if change.change_type == "changed":
-                    html.append(f"<tr class='{css_class}'><td>{change.cell_ref}</td><td>Changed</td><td>{_html_escape(str(change.old_value))}</td><td>{_html_escape(str(change.new_value))}</td></tr>")
+                    html.append(f"<tr class='{css_class}'><td>{_html_escape(change.cell_ref)}</td><td>Changed</td><td>{_html_escape(str(change.old_value))}</td><td>{_html_escape(str(change.new_value))}</td></tr>")
                     if change.old_formula or change.new_formula:
                         html.append(f"<tr class='{css_class}'><td></td><td>Formula</td><td><code>{_html_escape(str(change.old_formula))}</code></td><td><code>{_html_escape(str(change.new_formula))}</code></td></tr>")
                 elif change.change_type == "added":
-                    html.append(f"<tr class='added'><td>{change.cell_ref}</td><td>Added</td><td></td><td>{_html_escape(str(change.new_value))}</td></tr>")
+                    html.append(f"<tr class='added'><td>{_html_escape(change.cell_ref)}</td><td>Added</td><td></td><td>{_html_escape(str(change.new_value))}</td></tr>")
                 elif change.change_type == "removed":
-                    html.append(f"<tr class='removed'><td>{change.cell_ref}</td><td>Removed</td><td>{_html_escape(str(change.old_value))}</td><td></td></tr>")
+                    html.append(f"<tr class='removed'><td>{_html_escape(change.cell_ref)}</td><td>Removed</td><td>{_html_escape(str(change.old_value))}</td><td></td></tr>")
                 elif change.change_type == "format_changed":
-                    html.append(f"<tr class='format'><td>{change.cell_ref}</td><td>Format</td><td>{change.old_format}</td><td>{change.new_format}</td></tr>")
+                    html.append(f"<tr class='format'><td>{_html_escape(change.cell_ref)}</td><td>Format</td><td>{_html_escape(str(change.old_format))}</td><td>{_html_escape(str(change.new_format))}</td></tr>")
             html.append("</table>")
             if len(changes) > 100:
                 html.append(f"<p>... and {len(changes) - 100} more changes</p>")
@@ -368,11 +376,11 @@ def write_report(result: DiffResult, output_path: str, format: str = "console") 
     if format == "console":
         print(generate_console(result))
     elif format == "markdown":
-        Path(output_path).write_text(generate_markdown(result))
+        Path(output_path).write_text(generate_markdown(result), encoding="utf-8")
     elif format == "html":
-        Path(output_path).write_text(generate_html(result))
+        Path(output_path).write_text(generate_html(result), encoding="utf-8")
     elif format == "json":
-        Path(output_path).write_text(generate_json(result))
+        Path(output_path).write_text(generate_json(result), encoding="utf-8")
     elif format == "pdf":
         generate_pdf(result, output_path)
     else:

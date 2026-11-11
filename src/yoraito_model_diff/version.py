@@ -112,29 +112,35 @@ class VersionHistory:
             branch=branch,
         )
 
-        # Insert version record
-        self._conn.execute("""
-            INSERT INTO versions (version_id, file_path, file_hash, message, author, created_at, parent_version, branch, metadata)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, [version.version_id, version.file_path, version.file_hash, version.message,
-              version.author, version.created_at, version.parent_version, version.branch,
-              json.dumps(version.metadata)])
+        cell_rows = [
+            [version.version_id, sheet_name, ref, _serialize_value(cell.value), cell.formula, cell.number_format]
+            for sheet_name, sheet in model.sheets.items()
+            for ref, cell in sheet.cells.items()
+        ]
 
-        # Insert cell data
-        for sheet_name, sheet in model.sheets.items():
-            for ref, cell in sheet.cells.items():
-                self._conn.execute("""
+        # One transaction: a crash half-way must not leave a version without its cells.
+        self._conn.execute("BEGIN TRANSACTION")
+        try:
+            self._conn.execute("""
+                INSERT INTO versions (version_id, file_path, file_hash, message, author, created_at, parent_version, branch, metadata)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, [version.version_id, version.file_path, version.file_hash, version.message,
+                  version.author, version.created_at, version.parent_version, version.branch,
+                  json.dumps(version.metadata)])
+            if cell_rows:
+                self._conn.executemany("""
                     INSERT INTO version_data (version_id, sheet_name, cell_ref, value, formula, number_format)
                     VALUES (?, ?, ?, ?, ?, ?)
-                """, [version.version_id, sheet_name, ref,
-                      _serialize_value(cell.value), cell.formula, cell.number_format])
-
-        # Update branch head
-        self._conn.execute("""
-            INSERT INTO branches (branch_name, head_version, created_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT (branch_name) DO UPDATE SET head_version = ?
-        """, [branch, version_id, datetime.now().isoformat(), version_id])
+                """, cell_rows)
+            self._conn.execute("""
+                INSERT INTO branches (branch_name, head_version, created_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT (branch_name) DO UPDATE SET head_version = ?
+            """, [branch, version_id, datetime.now().isoformat(), version_id])
+            self._conn.execute("COMMIT")
+        except Exception:
+            self._conn.execute("ROLLBACK")
+            raise
 
         return version
 
@@ -207,7 +213,10 @@ class VersionHistory:
         return diff_models(model_a, model_b)
 
     def rollback(self, version_id: str, branch: str = "main") -> Version:
-        """Rollback to a previous version (creates a new version pointing to old content)."""
+        """Rollback to a previous version (creates a new version pointing to old content).
+
+        This changes the HISTORY only. The model file on disk is not modified.
+        """
         old_version = self.get_version(version_id)
         if old_version is None:
             raise ValueError(f"Version {version_id} not found")
@@ -316,11 +325,21 @@ def _deserialize_value(value: str | None) -> Any:
         return value
 
 
+def default_db_path(file_path: str) -> str:
+    """History database for one model file, stored next to it.
+
+    One database PER FILE: a shared per-folder database mixed the histories (and the
+    'main' branch head) of unrelated workbooks that happen to live in the same folder.
+    """
+    p = Path(file_path)
+    return str(p.parent / f".{p.stem}.model-diff-versions.duckdb")
+
+
 def save_version(file_path: str, message: str = "", author: str = "user",
                 db_path: str | None = None, branch: str = "main") -> Version:
     """Convenience function to save a version."""
     if db_path is None:
-        db_path = str(Path(file_path).parent / ".model-diff-versions.duckdb")
+        db_path = default_db_path(file_path)
     vh = VersionHistory(file_path=file_path, db_path=db_path)
     version = vh.save_version(file_path, message, author, branch)
     vh.close()
@@ -330,7 +349,7 @@ def save_version(file_path: str, message: str = "", author: str = "user",
 def list_versions(file_path: str, db_path: str | None = None, branch: str | None = None) -> list[Version]:
     """Convenience function to list versions."""
     if db_path is None:
-        db_path = str(Path(file_path).parent / ".model-diff-versions.duckdb")
+        db_path = default_db_path(file_path)
     vh = VersionHistory(file_path=file_path, db_path=db_path)
     versions = vh.list_versions(branch)
     vh.close()
@@ -341,7 +360,7 @@ def diff_versions(file_path: str, version_a: str, version_b: str,
                  db_path: str | None = None) -> DiffResult:
     """Convenience function to diff two versions."""
     if db_path is None:
-        db_path = str(Path(file_path).parent / ".model-diff-versions.duckdb")
+        db_path = default_db_path(file_path)
     vh = VersionHistory(file_path=file_path, db_path=db_path)
     result = vh.diff_versions(version_a, version_b)
     vh.close()

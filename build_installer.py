@@ -12,9 +12,9 @@ Requirements:
     pip install pyinstaller
 """
 
+import os
 import subprocess
 import sys
-import os
 
 
 def build():
@@ -26,31 +26,30 @@ def build():
         print("PyInstaller not found. Installing...")
         subprocess.run([sys.executable, "-m", "pip", "install", "pyinstaller"], check=True)
 
-    # Build command
+    # PyInstaller's --add-data separator is ';' on Windows and ':' elsewhere
+    static_src = os.path.join("src", "yoraito_model_diff", "web", "static")
+    static_dst = os.path.join("yoraito_model_diff", "web", "static")
+
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--name", "yoraito-model-diff",
         "--onefile",
         "--noconfirm",
         "--paths", "src",
-        "--add-data", "src/yoraito_model_diff/web/static:yoraito_model_diff/web/static",
+        "--add-data", f"{static_src}{os.pathsep}{static_dst}",
+        "--collect-submodules", "uvicorn",
         "--hidden-import", "yoraito_model_diff.web.app",
         "--hidden-import", "yoraito_model_diff.mcp_server",
         "--hidden-import", "yoraito_model_diff.llm",
         "--hidden-import", "fastapi",
-        "--hidden-import", "uvicorn",
-        "--hidden-import", "hypercorn",
+        "--hidden-import", "multipart",
+        "--hidden-import", "reportlab",
         "--hidden-import", "mcp",
         "--hidden-import", "duckdb",
         "--hidden-import", "openpyxl",
-        "--hidden-import", "pandas",
-        "_debug_entry8.py",
+        # The console window shows the URL and lets the user stop the app, so keep it.
+        "installer_entry.py",
     ]
-
-    # Platform-specific adjustments
-    # Insert before the script name (last element)
-    if sys.platform == "win32":
-        cmd.insert(-1, "--noconsole")  # Windows: no console window
 
     print("Building installer...")
     print("Command:", " ".join(cmd))

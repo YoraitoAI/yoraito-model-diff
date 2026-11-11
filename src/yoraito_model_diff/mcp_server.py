@@ -19,7 +19,7 @@ from yoraito_model_diff.impact import analyze_impact
 from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.report import generate_markdown, generate_html, generate_json, write_report
 from yoraito_model_diff.shifted import detect_shifts, summarize_shifts
-from yoraito_model_diff.version import save_version, list_versions, diff_versions, VersionHistory
+from yoraito_model_diff.version import save_version, list_versions, diff_versions, VersionHistory, default_db_path
 from yoraito_model_diff.gsheets import parse_google_sheet
 
 mcp = MCPServer("yoraito-model-diff")
@@ -30,8 +30,8 @@ def modeldiff_compare(file_a: str, file_b: str) -> str:
     """Diff two Excel/CSV financial models and return a summary of changes.
 
     Args:
-        file_a: Path to the first model file (.xlsx, .xls, .csv)
-        file_b: Path to the second model file (.xlsx, .xls, .csv)
+        file_a: Path to the first model file (.xlsx, .csv)
+        file_b: Path to the second model file (.xlsx, .csv)
 
     Returns:
         JSON string with diff summary: cells changed/added/removed, sheets, named ranges.
@@ -246,7 +246,7 @@ def modeldiff_rollback(file_path: str, version_id: str, branch: str = "main") ->
     Returns:
         New version ID after rollback.
     """
-    db_path = str(Path(file_path).parent / ".model-diff-versions.duckdb")
+    db_path = default_db_path(file_path)
     vh = VersionHistory(file_path=file_path, db_path=db_path)
     version = vh.rollback(version_id, branch)
     vh.close()
@@ -254,6 +254,7 @@ def modeldiff_rollback(file_path: str, version_id: str, branch: str = "main") ->
         "rolled_back_to": version_id,
         "new_version_id": version.version_id,
         "message": version.message,
+        "note": "History updated only; the file on disk was not changed.",
     }, indent=2)
 
 

@@ -8,15 +8,15 @@ INSTALL_DIR="$HOME/.yoraito-model-diff"
 PYTHON=""
 
 # Find Python
-for cmd in python3.11 python3.10 python3.9 python3; do
-    if command -v "$cmd" &>/dev/null; then
+for cmd in python3.13 python3.12 python3.11 python3 python; do
+    if command -v "$cmd" &>/dev/null && "$cmd" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
         PYTHON="$cmd"
         break
     fi
 done
 
 if [ -z "$PYTHON" ]; then
-    echo "Python 3.9+ is required. Please install Python first."
+    echo "Python 3.11+ is required. Please install Python first."
     echo "Download from: https://www.python.org/downloads/"
     exit 1
 fi

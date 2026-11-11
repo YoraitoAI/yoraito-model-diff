@@ -1,21 +1,68 @@
 """LLM client for AI summaries.
 
+This is the ONLY place that decides which LLM is used (the CLI, web app and MCP
+server all go through ``get_llm_call``).
+
 Supports multiple providers:
 - OpenAI (and any OpenAI-compatible endpoint: Ollama, vLLM, LM Studio, etc.)
 - Anthropic
 - Auto-detects from environment variables
 
-Environment variables:
+Environment variables (nothing else is read, so a stray OPENAI_API_KEY in your
+shell can never silently send model data to a cloud provider):
 - YORAITO_AI_PROVIDER: "openai", "anthropic", "ollama", "auto" (default: auto)
 - YORAITO_AI_API_KEY: API key (not needed for Ollama)
 - YORAITO_AI_BASE_URL: Base URL for OpenAI-compatible endpoints
-- YORAITO_AI_MODEL: Model name (default: gpt-4o-mini / claude-sonnet-4-20250514 / llama3.2)
+- YORAITO_AI_MODEL: Model name. If unset: gpt-4o-mini (OpenAI) / claude-sonnet-5-5
+  (Anthropic) / the first model installed in your local Ollama or OpenAI-compatible server
+- YORAITO_AI_TIMEOUT: seconds to wait for a reply (default 120; local models can be slow)
 """
 
 from __future__ import annotations
 
+import json
 import os
+import urllib.request
 from typing import Callable
+
+OLLAMA_URL = "http://localhost:11434"
+LOCAL_HOST_HINTS = ("ollama", "localhost", "127.0.0.1")
+
+
+def _timeout() -> float:
+    try:
+        return float(os.environ.get("YORAITO_AI_TIMEOUT", "120"))
+    except ValueError:
+        return 120.0
+
+
+def _is_local(base_url: str) -> bool:
+    return any(hint in base_url.lower() for hint in LOCAL_HOST_HINTS)
+
+
+def _fetch_json(url: str, timeout: float = 2):
+    with urllib.request.urlopen(url, timeout=timeout) as resp:
+        return json.loads(resp.read())
+
+
+def list_local_models(base_url: str) -> list[str]:
+    """Names of models served at a local Ollama / OpenAI-compatible endpoint ([] if unreachable)."""
+    root = base_url.rstrip("/")
+    ollama_root = root[:-3] if root.endswith("/v1") else root
+    try:  # Ollama's native listing
+        return [m["name"] for m in _fetch_json(f"{ollama_root}/api/tags").get("models", [])]
+    except Exception:
+        pass
+    try:  # OpenAI-compatible listing (vLLM, LM Studio, ...)
+        return [m["id"] for m in _fetch_json(f"{root}/models").get("data", [])]
+    except Exception:
+        return []
+
+
+def _local_model(base_url: str, fallback: str) -> str:
+    """First installed model on a local server, so we never ask for one that isn't there."""
+    models = list_local_models(base_url)
+    return models[0] if models else fallback
 
 
 def get_llm_call() -> Callable[[str, str], str] | None:
@@ -32,31 +79,30 @@ def get_llm_call() -> Callable[[str, str], str] | None:
     if provider == "auto":
         if api_key.startswith("sk-ant-"):
             provider = "anthropic"
-        elif api_key.startswith("sk-"):
+        elif base_url and _is_local(base_url):
+            provider = "ollama"  # local endpoints are OpenAI-compatible
+        elif api_key:
             provider = "openai"
-        elif base_url and ("ollama" in base_url.lower() or "localhost" in base_url.lower() or "127.0.0.1" in base_url.lower()):
-            provider = "openai"  # Ollama is OpenAI-compatible
-        elif not api_key and not base_url:
-            # Check if Ollama is running locally
+        elif base_url:
+            provider = "openai"
+        else:
+            # Nothing configured: use a local Ollama if one is running
             try:
-                import urllib.request
-                urllib.request.urlopen("http://localhost:11434/api/tags", timeout=2)
+                _fetch_json(f"{OLLAMA_URL}/api/tags")
                 provider = "ollama"
             except Exception:
                 return None
-        else:
-            provider = "openai"
 
     if provider == "anthropic":
-        return _make_anthropic_call(api_key, model or "claude-sonnet-4-20250514")
-    elif provider in ("openai", "ollama"):
-        if provider == "ollama":
-            base_url = base_url or "http://localhost:11434/v1"
-            model = model or "llama3.2"
-            api_key = api_key or "ollama"  # Ollama doesn't need a real key
-        else:
-            base_url = base_url or "https://api.openai.com/v1"
-            model = model or "gpt-4o-mini"
+        return _make_anthropic_call(api_key, model or "claude-sonnet-5-5")
+    elif provider == "ollama":
+        base_url = base_url or f"{OLLAMA_URL}/v1"
+        model = model or _local_model(base_url, "llama3.2")
+        return _make_openai_call(api_key or "ollama", base_url, model)  # Ollama ignores the key
+    elif provider == "openai":
+        base_url = base_url or "https://api.openai.com/v1"
+        if not model:
+            model = _local_model(base_url, "gpt-4o-mini") if _is_local(base_url) else "gpt-4o-mini"
         return _make_openai_call(api_key, base_url, model)
     else:
         return None
@@ -70,7 +116,7 @@ def _make_openai_call(api_key: str, base_url: str, model: str) -> Callable[[str,
         except ImportError:
             raise ImportError("openai package required. Install with: pip install openai")
 
-        client = OpenAI(api_key=api_key, base_url=base_url)
+        client = OpenAI(api_key=api_key, base_url=base_url, timeout=_timeout(), max_retries=0)
         response = client.chat.completions.create(
             model=model,
             messages=[
@@ -92,7 +138,7 @@ def _make_anthropic_call(api_key: str, model: str) -> Callable[[str, str], str]:
         except ImportError:
             raise ImportError("anthropic package required. Install with: pip install anthropic")
 
-        client = Anthropic(api_key=api_key)
+        client = Anthropic(api_key=api_key, timeout=_timeout(), max_retries=0)
         response = client.messages.create(
             model=model,
             max_tokens=2000,
@@ -109,33 +155,25 @@ def check_llm_available() -> dict:
         "openai": False,
         "anthropic": False,
         "ollama": False,
+        "ollama_models": [],
         "configured": False,
     }
 
-    # Check openai
     try:
-        import openai
+        import openai  # noqa: F401
         result["openai"] = True
     except ImportError:
         pass
 
-    # Check anthropic
     try:
-        import anthropic
+        import anthropic  # noqa: F401
         result["anthropic"] = True
     except ImportError:
         pass
 
-    # Check ollama
-    try:
-        import urllib.request
-        urllib.request.urlopen("http://localhost:11434/api/tags", timeout=2)
-        result["ollama"] = True
-    except Exception:
-        pass
+    models = list_local_models(OLLAMA_URL)
+    result["ollama"] = bool(models)
+    result["ollama_models"] = models
 
-    # Check if configured
-    llm = get_llm_call()
-    result["configured"] = llm is not None
-
+    result["configured"] = get_llm_call() is not None
     return result
