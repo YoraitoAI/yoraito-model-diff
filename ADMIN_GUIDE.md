@@ -53,7 +53,7 @@ SignTool=signtool sign /f "cert.pfx" /p "password" /tr http://timestamp.digicert
    - Create a new repo: `YoraitoAI/netsuite-relay`
    - Enable GitHub Pages (Settings → Pages → Source: main branch)
    - Upload `netsuite-relay.html` as `index.html`
-   - URL: `https://yoraitoai.github.io/netsuite-relay/`
+   - URL: `https://yoraitoai.github.io/netsuite-relay/` ✅ LIVE
 
 2. **Vercel** (free, auto-deploy):
    - `vercel deploy relay/`
@@ -64,7 +64,8 @@ SignTool=signtool sign /f "cert.pfx" /p "password" /tr http://timestamp.digicert
    - URL: `https://netsuite-relay.pages.dev`
 
 **NetSuite app configuration**:
-- Set the callback URL to: `https://<your-hosted-url>/?code=...&state=...`
+- Callback URL: `https://yoraitoai.github.io/netsuite-relay/?code=...&state=...` ✅ LIVE
+- The relay page forwards the code to `http://127.0.0.1:17842/api/netsuite/callback`
 - The relay page will forward the code to `http://127.0.0.1:17842/api/netsuite/callback`
 
 ## 4. Live Account Testing ⚠️ NEEDS CREDENTIALS
