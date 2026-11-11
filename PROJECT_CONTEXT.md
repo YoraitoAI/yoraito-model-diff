@@ -2,7 +2,7 @@
 
 Factual snapshot of the repository for engineers and AI assistants joining the project.
 
-- **Describes:** branch `phase-1/release-hygiene` carrying roadmap Phases 1–4 (commits `876b027`–`e486923` plus the Phase 4 commit). `main` is still at `b37b38d`; where these branches change behaviour, the old behaviour is noted as "on `main`". The untracked `testing/` sample folder is also present locally. Sections below were written as a Phase 1 snapshot; Phases 2–4 notes are appended in §1 and the affected sections are updated in place (a stale section that still describes Phase 1 is labelled so).
+- **Describes:** branch `phase-1/release-hygiene` carrying roadmap Phases 1–6 (commits `876b027`–`e8a8ff5` plus later phase commits). `main` is still at `b37b38d`; where these branches change behaviour, the old behaviour is noted as "on `main`". The `testing/` sample folder is committed. Sections below were written as a Phase 1 snapshot; later-phase notes are appended in §1 and the affected sections are updated in place (a stale section that still describes Phase 1 is labelled so).
 - **Method:** every source file was read; behaviour marked **(verified)** was run during the investigation on Windows 11, Python 3.13.13; behaviour marked **(not verified)** was read in code only. Numbers in §12 and §15 were measured, not estimated, unless labelled "estimate".
 - **No secrets, keys or client data are included.** The repo contains none; test files are synthetic.
 
@@ -24,6 +24,7 @@ Factual snapshot of the repository for engineers and AI assistants joining the p
 | Named ranges | Works for defined names (workbook and, on this branch, sheet scope) | `tests/test_parser.py`, `test_regressions.py` |
 | Row/column insertion detection | **Phase 4: real alignment** — inserts/deletes/moves detected as structural events that drive the cell diff; formulas compared in relative R1C1 form so a moved formula is not a "change" | §4.7 |
 | Classify / group / rank / check | **Phase 5: done** — every change carries a `reason` and impact-based `severity`; `groups` (rows with several edits, single edits, structural events) ranked high-first; checks flag `#REF!` formulas, formulas reading blank new lines, and formula edits that did not move the value | §4.8 |
+| Review workflow + signed reports | **Phase 6: done** — decisions per change/group in a local DuckDB, HMAC-SHA256 sign-off and verify (tamper evidence), JSON review packages for export/import; CLI `review …` commands | §4.9 |
 | PDF export | Report tests pass with `reportlab` 5.1 in a clean env (PDF *content* not inspected); returns a clear `feature_unavailable` error if `reportlab` is missing | `report.generate_pdf` |
 | MCP server (7 tools) | **Works (verified, Phase 1)**: clean env with `mcp` 2.3.0, all 7 MCP tests pass; import path `mcp.server.mcpserver.MCPServer` is correct for `mcp` 2.x only (the bound was `>=1.0`, now `>=2.0`) | §8 |
 | Google Sheets diff | Public path: CSV parsing unit-tested only, **network path not exercised**; authenticated path needs undeclared-by-default `gspread` | §8 |
@@ -44,6 +45,10 @@ Factual snapshot of the repository for engineers and AI assistants joining the p
 **Phase 3:** two-pass streaming read (formulas, then Excel's saved values via `data_only=True`); `Cell.cached_value`; `value_effects` list separates consequences of unchanged formulas from edits; saved-values completeness is reported in plain language.
 
 **Phase 4 (this phase):** `shifted.py` (O(n²) LCS, informational) **replaced** by `align.py`: near-linear row/column alignment (difflib content match → label second pass → moved-block detection over identical-content runs formalised by a longest-increasing-subsequence → residual 1:1 pairing per gap), blank-row netting so a cleared row is not reported as delete+insert, merged contiguous segments → one structural event per inserted/deleted/moved run. The alignment drives the cell diff: cells inside inserted/deleted rows/columns are reported once as a structural event with a preview, not as per-cell added/removed. Formulas are compared in relative R1C1 form (`formula.to_r1c1`), with the workbook mapper remapping A's references into B's coordinates, so a formula that moved with its row/column is not a change but a genuinely re-targeted reference is. 239 tests pass; `scripts/benchmark.py` (20k rows × 20 cols, 10 edits + one inserted row built the way Excel adjusts formulas) gives exactly 10 changed cells + 1 row-inserted event, engine (align+diff) ≈ 12 s min-of-3, load-calibrated budget 15 s; parsing (~24 s for both files) is reported separately and remains the bigger cost.
+
+**Phase 5:** every change carries `reason` and impact-based `severity`; `groups` (rows with several edits, single edits, structural events) ranked high-first; three checks (`ref_lost`, `ref_to_blank`, `value_unmoved`) reported per sheet; `summary.high_impact` and `summary.checks_failed`; `DiffResult.alignments` kept on the result.
+
+**Phase 6 (this phase):** review workflow (`review.py`, §4.9) — a local DuckDB store keeps the exact result object plus per-change decisions (deciding a group covers its members); sign-off writes an HMAC-SHA256 over report + decisions (tamper evidence, key kept locally or in the exported package); `verify` detects any later alteration; JSON packages move a review between stores; `DiffReport.review` is merged in from the store (null on fresh diffs). CLI `review start|list|show|decide|sign|verify|export|import`. 264 tests pass.
 
 **Changes on `fix/security-installer-impact-ai-config` vs `main`** (so older notes/screenshots make sense): path-traversal fix, localhost-only host/origin checks, temp-dir cleanup, upload cap, XSS escaping, UTF-8 I/O; renamed-sheet detection and sheet changes counted in `total_changes`; range-aware impact analysis and tokenizer-based formula parsing; single AI config with installed-model detection; per-file version DB with transactional saves; `.xls` clear error; sheet-scoped named ranges; installer/entry-script/extras fixes; 26 regression tests (23 fail on `main`).
 
@@ -239,7 +244,27 @@ Complexity: difflib is near-linear on distinct signatures; the LIS is O(n log n)
 - **Classify:** every `Change` carries `reason` (`value_changed`, `formula_changed`, `formula_and_value`, `format_only`, `cell_added`, `cell_removed`) and `severity` from its `impact_count` on file B: high > 10 dependents (the same threshold as `Impact.is_high_impact`), medium ≥ 1, low otherwise. `summary.high_impact` counts the high ones.
 - **Group:** `groups` holds one group per row with ≥ 2 changes (`kind: "row"`), one per single change (`"single"`), and one per structural event (`"event"`, pointing at `structure[i]`). Ranked by severity (high first), then by first member position. `ChangeGroup` = id, kind, sheet, label, index, change_ids, event, severity.
 - **Check (`checks.py::run_checks`):** `ref_lost` (high) — a formula in B contains `#REF!` (Excel already lost the target); `ref_to_blank` (medium) — a same-sheet formula reads cells on a newly inserted row/column — `blank_inserted` lines included — that are still empty (capped at 64 cells per reference so whole-column reads are not enumerated); `value_unmoved` (low) — formula changed but Excel's saved value did not. One `Check` per (sheet, code) with a count in the message; `summary.checks_failed` counts them. Console and Markdown reports print a Checks section; JSON carries the full list.
-- **AI prompt:** `build_diff_summary` now includes structural events, the high-impact count and the checks.
+  - **AI prompt:** `build_diff_summary` now includes structural events, the high-impact count and the checks.
+
+  ### 4.9 Review workflow (`review.py`; Phase 6)
+
+  A review is local-first state about one exact result object, stored in a single DuckDB (`reviews.db`, or
+  `YORAITO_REVIEW_DB`) — deliberately separate from the per-file version store in `version.py`.
+
+  - **Store:** `ReviewStore` keeps `reviews` (review_id, status, file names + sha256, report JSON, signed payload,
+    signature, signer, time), `decisions` (review_id, target, choice, comment, reviewer, decided_at — `at` is a
+    DuckDB reserved word) and `signing_keys` (review_id → hex key, used when no `YORAITO_SIGNING_KEY` is set).
+  - **Decisions:** `decide(review_id, target, choice)` accepts a change id (`c…`) or a group id (`g…`); deciding a
+    group covers its member changes. Choices: approved / rejected / needs_info / skipped. Status is `reviewed` when
+    every change id has a decision (directly or via a group), `open` otherwise; a `signed_off` review is frozen.
+  - **Sign-off:** `sign_off` requires the reviewed state, then writes an HMAC-SHA256 over a canonical JSON payload
+    (report + decisions + signer + time). `verify` recomputes the HMAC and re-checks the stored report against the
+    payload, so editing either fails — tamper evidence, not a PKI signature (the key lives locally or in the package).
+  - **Packages:** `export_package` writes a JSON file (report, decisions, status, signature, signed payload, signing
+    key); `import_package` restores it into another store verbatim; duplicate imports are refused.
+  - **On the result:** `DiffReport.review` (optional `Review`: review_id, status, decisions, signed_by, signature,
+    signed_at) is merged in by `get_review`; a fresh diff carries `review = null`.
+  - **CLI:** `yoraito-model-diff review start|list|show|decide|sign|verify|export|import`.
 
 ---
 
@@ -381,9 +406,10 @@ yoraito-model-diff history FILE [--branch B] [--limit N]
 yoraito-model-diff vdiff FILE VERSION_A VERSION_B
 yoraito-model-diff rollback FILE VERSION_ID [--branch B]
 yoraito-model-diff branch FILE NAME [--from-version V]
+yoraito-model-diff review start FILE_A FILE_B | list | show ID | decide ID TARGET CHOICE [--comment C] [--reviewer R] | sign ID [--reviewer R] | verify ID | export ID OUT | import PACKAGE
 yoraito-model-diff web [--port N]
 ```
-Version subcommands and `web` are routed by hand before `argparse` runs. The default run prints its own summary and then the full console report (summary appears twice). `--impact` re-parses file B.
+Version subcommands, `review` and `web` are routed by hand before `argparse` runs. The default run prints its own summary and then the full console report (summary appears twice). `--impact` re-parses file B. Review commands use the store at `reviews.db` (or `YORAITO_REVIEW_DB`).
 
 ### 8.3 MCP server (`mcp_server.py`, entry `yoraito-model-diff-mcp`, stdio)
 Seven tools: `modeldiff_compare(file_a,file_b)`, `modeldiff_summary(file_a,file_b,ai)`, `modeldiff_impact(file_a,file_b,sheet,cell)`, `modeldiff_export(file_a,file_b,format,output_path)`, `modeldiff_version(file_path,message,author,branch)`, `modeldiff_rollback(file_path,version_id,branch)`, `modeldiff_compare_sheets(url_a,url_b,credentials_path)`. Built with `from mcp.server.mcpserver import MCPServer` — **verified against `mcp` 2.3.0** (it does not exist in 1.x; hence `mcp>=2.0`). Every tool is wrapped by `_safe`: expected problems are raised as the SDK's `ToolError` with the safe message (the SDK passes only `ToolError` text to the agent and masks every other exception as "Error executing tool …"); unexpected ones become `ToolError("Internal error (ref …)")` with the traceback logged. `modeldiff_compare_sheets` no longer takes a `credentials_path`. Tools take arbitrary local paths, and export can write to any path (no sandbox, no auth) — by design for a local agent tool. The skill doc `skills/yoraito-model-diff.md` describes the workflow; tool names there were corrected to underscores on this branch.
@@ -468,6 +494,8 @@ Seven tools: `modeldiff_compare(file_a,file_b)`, `modeldiff_summary(file_a,file_
 | `test_ai_summary.py` | 10 | prompt build, mock LLM, failure fallback, provider selection |
 | `test_report.py` | 9 | console/MD/HTML/JSON/PDF |
 | `test_version.py` | 7 | save/list/diff/rollback/branch |
+| `test_classify.py` | 15 | Phase 5: reasons, severities, groups ranked high-first, checks run and reported |
+| `test_review.py` | 10 | Phase 6: start/decide/sign/verify, group decisions, tamper detection, package round trip, CLI loop |
 | `test_web.py` | 7 | health, index, diff, export, impact |
 | `test_gsheets.py` | 6 | ID extraction, CSV parsing only |
 | `test_foundation.py` | 4 | import, CLI help/missing files |

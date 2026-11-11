@@ -137,6 +137,10 @@ def _run(argv: list[str]) -> None:
             print(f"Created branch: {a.branch_name}")
             return
 
+    # Handle review subcommand (before argparse, like the version commands)
+    if argv and argv[0] == "review":
+        return _review_command(argv[1:])
+
     # Handle web subcommand
     if argv and argv[0] == "web":
         try:
@@ -180,6 +184,92 @@ def _run(argv: list[str]) -> None:
         report = compare_paths(path_a, path_b)
 
     _emit(report, args)
+
+
+def _review_command(rest: list[str]) -> None:
+    """`review start|list|show|decide|sign|verify|export|import` — the Phase 6 review workflow."""
+    import argparse as _ap
+    p = _ap.ArgumentParser(prog="yoraito-model-diff review")
+    sub = p.add_subparsers(dest="action", required=True)
+
+    p_start = sub.add_parser("start", help="Start a review of the diff of two files")
+    p_start.add_argument("file_a")
+    p_start.add_argument("file_b")
+
+    sub.add_parser("list", help="List reviews in the store")
+
+    p_show = sub.add_parser("show", help="Show a review: decisions and status")
+    p_show.add_argument("review_id")
+
+    p_decide = sub.add_parser("decide", help="Decide on a change or group (by id, e.g. c3 or g1)")
+    p_decide.add_argument("review_id")
+    p_decide.add_argument("target")
+    p_decide.add_argument("choice", choices=["approved", "rejected", "needs_info", "skipped"])
+    p_decide.add_argument("--comment", default="")
+    p_decide.add_argument("--reviewer", default="user")
+
+    p_sign = sub.add_parser("sign", help="Sign off a review once every change has a decision")
+    p_sign.add_argument("review_id")
+    p_sign.add_argument("--reviewer", default="user")
+
+    p_verify = sub.add_parser("verify", help="Check that a signed review has not been altered")
+    p_verify.add_argument("review_id")
+
+    p_export = sub.add_parser("export", help="Write a review package (JSON)")
+    p_export.add_argument("review_id")
+    p_export.add_argument("out")
+
+    p_import = sub.add_parser("import", help="Import a review package (JSON)")
+    p_import.add_argument("package")
+
+    a = p.parse_args(rest)
+
+    from yoraito_model_diff.review import ReviewStore
+
+    store = ReviewStore()
+    try:
+        if a.action == "start":
+            from yoraito_model_diff.result import compare_paths
+            report = compare_paths(Path(a.file_a), Path(a.file_b))
+            review_id = store.start_review(report)
+            print(f"Review started: {review_id}")
+            print(f"  {report.files.a.name} vs {report.files.b.name}: {report.summary.total_changes} changes")
+        elif a.action == "list":
+            rows = store.list_reviews()
+            if not rows:
+                print("No reviews found.")
+                return
+            for r in rows:
+                print(f"  {r['review_id']}  {r['created_at'][:19]}  {r['status']:<10}  {r['file_a']} vs {r['file_b']}")
+        elif a.action == "show":
+            report, status = store.get_review(a.review_id)
+            print(f"Review {a.review_id}: {status}")
+            print(f"  {report.files.a.name} vs {report.files.b.name}")
+            for d in (report.review.decisions if report.review else []):
+                comment = f" — {d.comment}" if d.comment else ""
+                print(f"  {d.target}: {d.choice} ({d.reviewer}){comment}")
+        elif a.action == "decide":
+            store.decide(a.review_id, a.target, a.choice, a.comment, a.reviewer)
+            report, status = store.get_review(a.review_id)
+            print(f"{a.target}: {a.choice}. Status: {status}")
+        elif a.action == "sign":
+            signature = store.sign_off(a.review_id, a.reviewer)
+            print(f"Signed off by {a.reviewer}.")
+            print(f"  Signature: {signature[:16]}... (HMAC-SHA256; verify with: review verify {a.review_id})")
+        elif a.action == "verify":
+            ok = store.verify(a.review_id)
+            print("PASS: the report and decisions match the signature." if ok
+                  else "FAIL: the review does not match its signature — it was altered or is not signed.")
+            if not ok:
+                sys.exit(1)
+        elif a.action == "export":
+            path = store.export_package(a.review_id, a.out)
+            print(f"Review package written to {path}")
+        elif a.action == "import":
+            review_id = store.import_package(a.package)
+            print(f"Imported review: {review_id}")
+    finally:
+        store.close()
 
 
 def _emit(report, args) -> None:

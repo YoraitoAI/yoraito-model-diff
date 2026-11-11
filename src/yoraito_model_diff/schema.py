@@ -160,6 +160,25 @@ class Check(_Model):
     cell: Optional[str] = None
 
 
+class Decision(_Model):
+    """One reviewer call on one change or group (``target`` = its id)."""
+    target: str
+    choice: Literal["approved", "rejected", "needs_info", "skipped"]
+    comment: str = ""
+    reviewer: str = "user"
+    at: str = Field(description="ISO-8601 local time of the decision.")
+
+
+class Review(_Model):
+    """Review state of this exact result; decisions live in the review store and are merged in."""
+    review_id: str
+    status: Literal["open", "reviewed", "signed_off"] = "open"
+    decisions: list[Decision] = []
+    signed_by: Optional[str] = None
+    signature: Optional[str] = Field(default=None, description="HMAC-SHA256 over the signed payload (tamper evidence).")
+    signed_at: Optional[str] = None
+
+
 class Summary(_Model):
     total_changes: int = 0
     cells_changed: int = 0
@@ -187,4 +206,5 @@ class DiffReport(_Model):
     value_effects: list[ValueEffect] = []
     impact: list[Impact] = []
     checks: list[Check] = []
+    review: Optional[Review] = Field(default=None, description="Present when the result is under review or signed off.")
     warnings: list[str] = Field(default=[], description="Plain-language notices about the data or the result.")

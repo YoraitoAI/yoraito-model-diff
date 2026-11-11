@@ -11,6 +11,7 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 - **Inserted rows and columns** — Real 2D alignment: an inserted row is one structural event, not hundreds of "changed" cells; formulas are compared in relative form so a formula that moved with its row is not a change
 - **Classify, group, rank** — Every change says why it changed and how much it matters (impact-based severity); related changes are grouped per row and ranked high-first for review
 - **Sanity checks** — Flags `#REF!` formulas, formulas reading blank newly-inserted lines, and formula edits that did not move the value
+- **Review workflow with sign-off** — Mark each change (or row group) approved/rejected, sign off with a tamper-evident HMAC signature, export/import the review as a JSON package (`yoraito-model-diff review …`)
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
 - **AI summaries** — LLM explains changes in plain English (optional)
@@ -85,6 +86,29 @@ yoraito-model-diff rollback model.xlsx <version_id>
 # Create branch
 yoraito-model-diff branch model.xlsx scenario-a
 ```
+
+### Review workflow
+
+```bash
+# Start a review of a diff
+yoraito-model-diff review start a.xlsx b.xlsx
+# → Review started: r20261112-7bddc0
+
+# Decide on a change or row group by id (approved / rejected / needs_info / skipped)
+yoraito-model-diff review decide r20261112-7bddc0 c3 approved --comment "matches signed-off budget"
+yoraito-model-diff review decide r20261112-7bddc0 g1 approved
+
+# Sign off once every change has a decision, then check integrity later
+yoraito-model-diff review sign r20261112-7bddc0 --reviewer amy
+yoraito-model-diff review verify r20261112-7bddc0
+
+# Carry a review to another machine or store
+yoraito-model-diff review export r20261112-7bddc0 review.json
+yoraito-model-diff review import review.json
+```
+
+Reviews are stored locally in `reviews.db` (override with `YORAITO_REVIEW_DB`). The signature is
+tamper evidence: `verify` fails if the report or any decision is altered after sign-off.
 
 ### Google Sheets
 

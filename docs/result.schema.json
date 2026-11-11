@@ -316,6 +316,48 @@
       "title": "Check",
       "type": "object"
     },
+    "Decision": {
+      "additionalProperties": false,
+      "description": "One reviewer call on one change or group (``target`` = its id).",
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "choice": {
+          "enum": [
+            "approved",
+            "rejected",
+            "needs_info",
+            "skipped"
+          ],
+          "title": "Choice",
+          "type": "string"
+        },
+        "comment": {
+          "default": "",
+          "title": "Comment",
+          "type": "string"
+        },
+        "reviewer": {
+          "default": "user",
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "at": {
+          "description": "ISO-8601 local time of the decision.",
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "choice",
+        "at"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
     "FileInfo": {
       "additionalProperties": false,
       "properties": {
@@ -577,6 +619,76 @@
         "new"
       ],
       "title": "RenamedSheet",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "description": "Review state of this exact result; decisions live in the review store and are merged in.",
+      "properties": {
+        "review_id": {
+          "title": "Review Id",
+          "type": "string"
+        },
+        "status": {
+          "default": "open",
+          "enum": [
+            "open",
+            "reviewed",
+            "signed_off"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "decisions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Decision"
+          },
+          "title": "Decisions",
+          "type": "array"
+        },
+        "signed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed By"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "HMAC-SHA256 over the signed payload (tamper evidence).",
+          "title": "Signature"
+        },
+        "signed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed At"
+        }
+      },
+      "required": [
+        "review_id"
+      ],
+      "title": "Review",
       "type": "object"
     },
     "SheetsSection": {
@@ -930,6 +1042,18 @@
       },
       "title": "Checks",
       "type": "array"
+    },
+    "review": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Review"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Present when the result is under review or signed off."
     },
     "warnings": {
       "default": [],

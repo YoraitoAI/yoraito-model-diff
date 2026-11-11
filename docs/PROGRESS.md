@@ -13,7 +13,7 @@ must pass after every commit.
 | 3 | Values, not just formulas | **Done** |
 | 4 | Inserted rows and columns | **Done** (`align.py` replaces `shifted.py`; 239 tests pass; benchmark 20k×20 correct) |
 | 5 | Classify, group, rank, check | **Done** (`reason`/`severity` on every change, `groups` ranked, 3 sanity checks; 254 tests pass) |
-| 6 | Review workflow + reports | todo |
+| 6 | Review workflow + reports | **Done** (`review.py`: decisions per change, HMAC sign-off, JSON packages; 264 tests pass) |
 | 7 | New web UI from the designs | todo |
 | 8 | AI hardening | todo |
 
@@ -66,4 +66,8 @@ the base install. Anything else needs a strong reason recorded below.
 - **Phase 5 checks (no recalculation).** Three checks only, all grounded in parsed data and the alignment: `ref_lost` (high) — a formula in B contains `#REF!`, so Excel already lost its target; `ref_to_blank` (medium) — a formula reads a cell on a newly inserted row/column (including blank-inserted lines, which is why `blank_inserted` feeds the check) that is still empty; `value_unmoved` (low) — the formula changed but Excel's saved value did not. One Check per sheet per code (never per cell), with a count in the message. `summary.checks_failed` counts them.
 - **networkx not adopted (yet).** Approved as a library, but the existing BFS dependency graph in `impact.py` is tested, cycle-safe and needs no new dependency; swapping it for networkx would change nothing user-visible. Revisit if graphs get bigger than memory or need community detection.
 - **AI prompt.** The LLM prompt now includes structural events, high-impact count and the checks, so summaries can mention them (Phase 8 hardening builds on this).
+- **Phase 6 review store.** `review.py` keeps one DuckDB (`reviews.db`, or `YORAITO_REVIEW_DB`; CLI review commands use it, not the per-file version DB). A review stores the exact result object (report JSON) plus one decision per change id — deciding a group covers its member changes. `reviewed` = every change id has a decision; a signed review is frozen.
+- **Sign-off is tamper evidence, not a PKI signature.** HMAC-SHA256 over a canonical JSON payload (report + decisions + reviewer + time); the key is `YORAITO_SIGNING_KEY` or auto-generated and kept in the store. `verify` recomputes the HMAC and also checks the stored report matches the signed payload, so editing either fails. Packages carry the key so a signed review stays verifiable after export/import — the honest trade-off: any holder of the package can verify, and a holder of the key could have re-signed; the signature proves the review was not altered since sign-off.
+- **Review lives on the result.** `DiffReport.review` (optional `Review` object: id, status, decisions, signer, signature) is merged in from the store; a fresh diff has `review = null`, so the schema grows additively and `schema_version` stays 1.0.
+- **DB reserved words.** `at` is reserved in DuckDB; the decisions column is `decided_at`.
 
