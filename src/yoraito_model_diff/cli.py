@@ -7,10 +7,35 @@ import sys
 import os
 from pathlib import Path
 
+from yoraito_model_diff.errors import ModelDiffError, internal_error_message, new_reference
+from yoraito_model_diff.log import configure_logging, get_logger
+
+log = get_logger("cli")
+
 
 def main(argv: list[str] | None = None) -> None:
+    """Entry point. Expected problems print a safe message; unexpected ones print a ref id
+    (details in the log). ``--debug`` re-raises with the full traceback."""
     if argv is None:
         argv = sys.argv[1:]
+    debug = "--debug" in argv
+    argv = [a for a in argv if a != "--debug"]
+    configure_logging(debug)
+    try:
+        _run(argv)
+    except ModelDiffError as e:
+        print(f"Error: {e.message}", file=sys.stderr)
+        sys.exit(1)
+    except Exception:
+        if debug:
+            raise
+        ref = new_reference()
+        log.error("internal_error ref=%s", ref, exc_info=True)
+        print(f"Error: {internal_error_message(ref)}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _run(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(
         prog="yoraito-model-diff",
         description="Diff two Excel/CSV financial models and show what changed.",
@@ -26,6 +51,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--ai-summary", action="store_true", help="Generate AI summary")
     parser.add_argument("--sheets", nargs=2, metavar=("URL_A", "URL_B"),
                         help="Diff two Google Sheets by URL")
+    parser.add_argument("--debug", action="store_true", help="Show full tracebacks and debug logging")
     parser.add_argument("--version", action="version", version="%(prog)s 0.1.0.dev0")
 
     # Handle version subcommands manually (before argparse)
@@ -139,10 +165,10 @@ def main(argv: list[str] | None = None) -> None:
 
     # Handle Google Sheets diff
     if args.sheets:
-        from yoraito_model_diff.gsheets import parse_google_sheet
+        from yoraito_model_diff.gsheets import parse_google_sheet_from_env
         url_a, url_b = args.sheets
-        model_a = parse_google_sheet(url_a, public=True)
-        model_b = parse_google_sheet(url_b, public=True)
+        model_a = parse_google_sheet_from_env(url_a)
+        model_b = parse_google_sheet_from_env(url_b)
         from yoraito_model_diff.diff import diff_models
         result = diff_models(model_a, model_b)
         from yoraito_model_diff.report import write_report

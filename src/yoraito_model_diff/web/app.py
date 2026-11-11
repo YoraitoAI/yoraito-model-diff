@@ -30,22 +30,36 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
+from yoraito_model_diff.errors import (
+    FileTooLarge,
+    ModelDiffError,
+    UnsupportedFile,
+    internal_error_message,
+    new_reference,
+)
+from yoraito_model_diff.log import configure_logging, get_logger
 from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.diff import diff_models
 from yoraito_model_diff.impact import analyze_impact
 from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.report import generate_markdown, generate_html, generate_json
-from yoraito_model_diff.gsheets import parse_google_sheet
+from yoraito_model_diff.gsheets import parse_google_sheet_from_env
 
 DEFAULT_PORT = 17842
 ALLOWED_UPLOAD_SUFFIXES = {".xlsx", ".xls", ".csv"}  # .xls gets a clear "unsupported" error from the parser
 MAX_UPLOAD_BYTES = int(os.environ.get("YORAITO_MAX_UPLOAD_MB", "50")) * 1024 * 1024
 LOCAL_ORIGIN_RE = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 
+log = get_logger("web")
+
+# No auto-generated API docs: they are not needed by the UI and only advertise the surface.
 app = FastAPI(
     title="yoraito-model-diff",
     description="Diff two Excel/CSV financial models. Local-first, no cloud.",
     version="0.1.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 # Only the machine itself may talk to this server.
@@ -60,6 +74,21 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(ModelDiffError)
+async def handle_model_diff_error(request: Request, exc: ModelDiffError):
+    """Expected, user-fixable problems: send the safe message and a stable code."""
+    return JSONResponse(status_code=exc.http_status, content={"detail": exc.message, "code": exc.code})
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, exc: Exception):
+    """Anything else: never leak exception text, paths or stack traces to the client."""
+    ref = new_reference()
+    log.error("internal_error ref=%s path=%s", ref, request.url.path, exc_info=exc)
+    return JSONResponse(status_code=500, content={
+        "detail": internal_error_message(ref), "code": "internal_error", "ref": ref})
 
 
 @app.middleware("http")
@@ -94,14 +123,14 @@ def _save_upload(upload: UploadFile, dest_dir: Path, stem: str) -> Path:
     """
     suffix = os.path.splitext(_basename(upload.filename))[1].lower()
     if suffix not in ALLOWED_UPLOAD_SUFFIXES:
-        raise HTTPException(status_code=400, detail=f"Unsupported file type: {suffix or '(none)'}. Use .xlsx or .csv.")
+        raise UnsupportedFile(f"Unsupported file type: {suffix or '(none)'}. Use .xlsx or .csv.")
     dest = dest_dir / f"{stem}{suffix}"
     written = 0
     with open(dest, "wb") as out:
         while chunk := upload.file.read(1024 * 1024):
             written += len(chunk)
             if written > MAX_UPLOAD_BYTES:
-                raise HTTPException(status_code=413, detail=f"File too large (limit {MAX_UPLOAD_BYTES // (1024 * 1024)} MB).")
+                raise FileTooLarge(f"File too large (limit {MAX_UPLOAD_BYTES // (1024 * 1024)} MB).")
             out.write(chunk)
     return dest
 
@@ -119,12 +148,7 @@ def _workdir():
 def _parse_and_diff(file_a: UploadFile, file_b: UploadFile, workdir: Path):
     path_a = _save_upload(file_a, workdir, "a")
     path_b = _save_upload(file_b, workdir, "b")
-    try:
-        model_a = parse_file(path_a)
-        model_b = parse_file(path_b)
-        return diff_models(model_a, model_b)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    return diff_models(parse_file(path_a), parse_file(path_b))
 
 
 def _diff_payload(result, names: dict[str, str]) -> dict[str, Any]:
@@ -201,11 +225,7 @@ def api_impact(file_b: UploadFile = File(...), sheet: str = Form(...), cell: str
     """Get impact analysis for a changed cell."""
     with _workdir() as workdir:
         path_b = _save_upload(file_b, workdir, "b")
-        try:
-            model_b = parse_file(path_b)
-            results = analyze_impact(model_b, [(sheet, cell, "changed")])
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
+        results = analyze_impact(parse_file(path_b), [(sheet, cell, "changed")])
         if results:
             r = results[0]
             data = {
@@ -236,10 +256,7 @@ def api_export(format: str, file_a: UploadFile = File(...), file_b: UploadFile =
         if format == "pdf":
             from yoraito_model_diff.report import generate_pdf
             pdf_path = workdir / "report.pdf"
-            try:
-                generate_pdf(result, str(pdf_path))
-            except ImportError as e:
-                raise HTTPException(status_code=501, detail=str(e))
+            generate_pdf(result, str(pdf_path))  # raises FeatureUnavailable (501) if reportlab is missing
             keep_workdir = True
             return FileResponse(
                 str(pdf_path), media_type="application/pdf", filename="diff_report.pdf",
@@ -256,29 +273,20 @@ def api_export(format: str, file_a: UploadFile = File(...), file_b: UploadFile =
             from yoraito_model_diff.report import generate_console
             content = generate_console(result)
         return JSONResponse(content={"content": content, "format": format})
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
     finally:
         if not keep_workdir:
             shutil.rmtree(workdir, ignore_errors=True)
 
 
 @app.post("/api/diff-sheets")
-def api_diff_sheets(url_a: str = Form(...), url_b: str = Form(...), credentials_path: str = Form("")):
-    """Diff two Google Sheets by URL."""
-    try:
-        if credentials_path:
-            model_a = parse_google_sheet(url_a, credentials_path=credentials_path)
-            model_b = parse_google_sheet(url_b, credentials_path=credentials_path)
-        else:
-            model_a = parse_google_sheet(url_a, public=True)
-            model_b = parse_google_sheet(url_b, public=True)
-        result = diff_models(model_a, model_b)
-        return JSONResponse(content=_diff_payload(result, {"url_a": url_a, "url_b": url_b}))
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def api_diff_sheets(url_a: str = Form(...), url_b: str = Form(...)):
+    """Diff two Google Sheets by URL.
+
+    Credentials (if any) come from the server environment (YORAITO_GOOGLE_CREDENTIALS),
+    never from the request.
+    """
+    result = diff_models(parse_google_sheet_from_env(url_a), parse_google_sheet_from_env(url_b))
+    return JSONResponse(content=_diff_payload(result, {"url_a": url_a, "url_b": url_b}))
 
 
 @app.get("/api/llm-status")
@@ -305,6 +313,7 @@ def _json_safe(value: Any) -> Any:
 def main():
     """Run the web server."""
     import uvicorn
+    configure_logging()
     port = int(os.environ.get("YORAITO_PORT", DEFAULT_PORT))
     print(f"Starting yoraito-model-diff web app on http://localhost:{port}")
     print(f"Open your browser to http://localhost:{port}")

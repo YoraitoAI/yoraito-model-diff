@@ -6,11 +6,13 @@ Run with: python -m yoraito_model_diff.mcp_server
 
 from __future__ import annotations
 
+import functools
 import json
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.diff import diff_models
@@ -20,12 +22,35 @@ from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.report import generate_markdown, generate_html, generate_json, write_report
 from yoraito_model_diff.shifted import detect_shifts, summarize_shifts
 from yoraito_model_diff.version import save_version, list_versions, diff_versions, VersionHistory, default_db_path
-from yoraito_model_diff.gsheets import parse_google_sheet
+from yoraito_model_diff.gsheets import parse_google_sheet_from_env
+from yoraito_model_diff.errors import ModelDiffError, internal_error_message, new_reference
+from yoraito_model_diff.log import configure_logging, get_logger
 
 mcp = MCPServer("yoraito-model-diff")
+log = get_logger("mcp")
+
+
+def _safe(fn):
+    """Tool errors reach the agent as safe messages only (no paths, exception text or traces)."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except ModelDiffError as e:
+            # ToolError is the one exception type whose message the SDK passes to the agent;
+            # anything else is masked as "Error executing tool ...".
+            raise ToolError(e.message) from None
+        except ToolError:
+            raise
+        except Exception:
+            ref = new_reference()
+            log.error("internal_error ref=%s tool=%s", ref, fn.__name__, exc_info=True)
+            raise ToolError(internal_error_message(ref)) from None
+    return wrapper
 
 
 @mcp.tool()
+@_safe
 def modeldiff_compare(file_a: str, file_b: str) -> str:
     """Diff two Excel/CSV financial models and return a summary of changes.
 
@@ -77,6 +102,7 @@ def modeldiff_compare(file_a: str, file_b: str) -> str:
 
 
 @mcp.tool()
+@_safe
 def modeldiff_summary(file_a: str, file_b: str, ai: bool = False) -> str:
     """Get a summary of changes between two models, optionally with AI explanation.
 
@@ -140,6 +166,7 @@ def modeldiff_summary(file_a: str, file_b: str, ai: bool = False) -> str:
 
 
 @mcp.tool()
+@_safe
 def modeldiff_impact(file_a: str, file_b: str, sheet: str, cell: str) -> str:
     """Get impact analysis for a changed cell — which downstream cells are affected.
 
@@ -176,6 +203,7 @@ def modeldiff_impact(file_a: str, file_b: str, sheet: str, cell: str) -> str:
 
 
 @mcp.tool()
+@_safe
 def modeldiff_export(file_a: str, file_b: str, format: str = "markdown", output_path: str = "") -> str:
     """Export a diff report to a file.
 
@@ -210,6 +238,7 @@ def modeldiff_export(file_a: str, file_b: str, format: str = "markdown", output_
 
 
 @mcp.tool()
+@_safe
 def modeldiff_version(file_path: str, message: str = "", author: str = "mcp-agent", branch: str = "main") -> str:
     """Save a version of a model for version history tracking.
 
@@ -235,6 +264,7 @@ def modeldiff_version(file_path: str, message: str = "", author: str = "mcp-agen
 
 
 @mcp.tool()
+@_safe
 def modeldiff_rollback(file_path: str, version_id: str, branch: str = "main") -> str:
     """Rollback a model to a previous version.
 
@@ -268,23 +298,22 @@ def _json_safe(value: Any) -> Any:
 
 
 @mcp.tool()
-def modeldiff_compare_sheets(url_a: str, url_b: str, credentials_path: str = "") -> str:
+@_safe
+def modeldiff_compare_sheets(url_a: str, url_b: str) -> str:
     """Diff two Google Sheets and return a summary of changes.
+
+    Authenticated access (private sheets) is configured on the server with the
+    YORAITO_GOOGLE_CREDENTIALS environment variable, not per call.
 
     Args:
         url_a: URL or ID of the first Google Sheet
         url_b: URL or ID of the second Google Sheet
-        credentials_path: Optional path to service account JSON for authenticated access
 
     Returns:
         JSON string with diff summary.
     """
-    if credentials_path:
-        model_a = parse_google_sheet(url_a, credentials_path=credentials_path)
-        model_b = parse_google_sheet(url_b, credentials_path=credentials_path)
-    else:
-        model_a = parse_google_sheet(url_a, public=True)
-        model_b = parse_google_sheet(url_b, public=True)
+    model_a = parse_google_sheet_from_env(url_a)
+    model_b = parse_google_sheet_from_env(url_b)
 
     result = diff_models(model_a, model_b)
 
@@ -320,6 +349,7 @@ def modeldiff_compare_sheets(url_a: str, url_b: str, credentials_path: str = "")
 
 def main():
     """Run the MCP server over stdio."""
+    configure_logging()
     mcp.run(transport="stdio")
 
 

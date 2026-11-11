@@ -130,7 +130,7 @@ def test_failed_request_also_cleans_temp(tmp_path, monkeypatch):
         "file_a": ("a.xlsx", b"not a real workbook", "x"),
         "file_b": ("b.xlsx", xlsx_bytes(SAMPLE), "x"),
     })
-    assert r.status_code == 400
+    assert r.status_code == 422 and r.json()["code"] == "corrupt_workbook"
     assert list(tmp_path.glob("yoraito-*")) == []
 
 

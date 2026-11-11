@@ -87,9 +87,14 @@ yoraito-model-diff branch model.xlsx scenario-a
 ### Google Sheets
 
 ```bash
-# Diff two public Google Sheets
+# Diff two Google Sheets by link (public sheets need no setup)
 yoraito-model-diff --sheets <url_a> <url_b>
 ```
+
+Private sheets: install the extra (`pip install "yoraito-model-diff[sheets]"`) and set
+`YORAITO_GOOGLE_CREDENTIALS` to the path of a service-account JSON file **on the machine running the
+tool**. The path is read only from this environment variable, never from a web request, CLI argument or
+MCP call. Share the sheet with the service account's email.
 
 ### Web App (Local)
 
@@ -199,22 +204,52 @@ Supports local models (Ollama, MLX, vLLM, llama.cpp) and cloud providers (OpenAI
 - Row/column insertions are *reported* but cells are still compared by address, so one inserted row can produce many "changed" cells.
 - The Excel and Google Sheets add-ins are prototypes (see above).
 
-## Security notes (web app)
+## Limits and safety
 
-The web app binds to `127.0.0.1`, accepts only `localhost` host names, and rejects cross-site requests. It has no login, so run it only on a machine you trust. Uploads are capped (default 50 MB, `YORAITO_MAX_UPLOAD_MB`) and their temp copies are always deleted.
+**Reading files is bounded** (web, CLI and MCP all use the same limits). Override with environment variables:
+
+| Limit | Default | Variable |
+|---|---|---|
+| File size (CLI/MCP; web uploads are capped separately, see below) | 200 MB | `YORAITO_MAX_FILE_MB` |
+| Unpacked size of an `.xlsx` | 1 GB | `YORAITO_MAX_UNCOMPRESSED_MB` |
+| Compression ratio of any single entry over 50 MB (zip-bomb guard) | 200:1 | `YORAITO_MAX_ZIP_RATIO` |
+| Cells per workbook | 5,000,000 | `YORAITO_MAX_CELLS` |
+| Time to read a workbook | 120 s | `YORAITO_PARSE_TIMEOUT_S` |
+| Web upload size | 50 MB | `YORAITO_MAX_UPLOAD_MB` |
+
+Zip and sheet-dimension checks run *before* the workbook is loaded. The time limit is cooperative (checked while
+cells are read); a single enormous `load_workbook` step cannot be interrupted, which is why the pre-flight checks exist.
+XML-bomb workbooks (entity expansion) are refused: `defusedxml` is a required dependency.
+
+**Errors are safe by design.** Users see short, actionable messages (for example "The workbook has more than
+5,000,000 cells…") with a stable `code` in the web API. Unexpected failures show only `Internal error (ref ab12cd)`;
+the full traceback goes to the local log (stderr, or the file in `YORAITO_LOG_FILE`; level via `YORAITO_LOG_LEVEL`).
+Use `--debug` on the CLI for tracebacks. The log records event codes and counts, not cell contents.
+
+**Web app.** Binds to `127.0.0.1`, accepts only `localhost` host names, rejects cross-site requests, serves no
+`/docs`/`/openapi.json`, and always deletes uploaded temp copies. It has no login, so run it only on a machine you trust.
 
 ## Development
 
 ```bash
-# Install dev dependencies
-pip install -e ".[dev]"
+# Reproducible setup (uses the committed uv.lock, same as CI)
+uv sync --locked --all-extras
+uv run pytest
 
-# Run tests
+# or with pip
+pip install -e ".[all,dev]"
 pytest
 
 # Run specific test file
 pytest tests/test_diff.py -v
+
+# Dependency licence check (also runs in CI): MIT-compatible only
+python scripts/check_licenses.py
 ```
+
+CI (`.github/workflows/ci.yml`) runs on Linux, macOS and Windows with Python 3.11, 3.12 and 3.13: it checks that `uv.lock`
+is current, installs strictly from the lockfile, runs the licence check, and runs the full test suite including the MCP tests.
+The MCP server needs `mcp>=2.0`.
 
 ## License
 

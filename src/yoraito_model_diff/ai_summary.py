@@ -6,6 +6,9 @@ from typing import Callable
 
 from yoraito_model_diff.diff import DiffResult
 from yoraito_model_diff.formula import compare_formulas, summarize_formula_change
+from yoraito_model_diff.log import get_logger
+
+log = get_logger("ai")
 
 
 SYSTEM_PROMPT = """You are a financial model reviewer. Given a diff between two versions of a financial model (Excel workbook), explain what changed in plain English.
@@ -95,7 +98,23 @@ def generate_ai_summary(diff_result: DiffResult, llm_call: Callable[[str, str], 
     try:
         return llm_call(SYSTEM_PROMPT, diff_text)
     except Exception as e:
-        return f"AI summary failed: {e}\n\n{_basic_summary(diff_result)}"
+        log.warning("ai_summary_failed", exc_info=True)  # full detail stays in the local log
+        return f"AI summary failed: {_describe_llm_error(e)}\n\n{_basic_summary(diff_result)}"
+
+
+def _describe_llm_error(error: Exception) -> str:
+    """A short, safe reason (no endpoints, keys or provider response bodies)."""
+    name = type(error).__name__
+    status = getattr(error, "status_code", None)
+    if "timeout" in name.lower() or "timed out" in str(error).lower():
+        return "the AI request timed out (raise YORAITO_AI_TIMEOUT or use a faster model)"
+    if "connect" in name.lower():
+        return "could not reach the AI endpoint"
+    if isinstance(error, ImportError):
+        return "the AI client package is not installed (pip install \"yoraito-model-diff[ai]\")"
+    if status:
+        return f"the AI provider returned HTTP {status}"
+    return f"{name} (see the local log)"
 
 
 def _basic_summary(diff_result: DiffResult) -> str:

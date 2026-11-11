@@ -7,11 +7,21 @@ Supports public sheets (no auth) and authenticated sheets (service account).
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from pathlib import Path
 from typing import Any
 
+from yoraito_model_diff.errors import FeatureUnavailable, ModelDiffError, ParseLimitExceeded, SheetFetchError
+from yoraito_model_diff.limits import Limits
+from yoraito_model_diff.log import get_logger
 from yoraito_model_diff.parser import Model, Sheet, Cell
+
+log = get_logger("gsheets")
+FETCH_TIMEOUT_S = 30
+CREDENTIALS_ENV = "YORAITO_GOOGLE_CREDENTIALS"
+_FETCH_FAILED = ("Could not fetch the Google Sheet. Check the link and that sharing is set to "
+                 "'anyone with the link can view'.")
 
 
 def _extract_sheet_id(url_or_id: str) -> str:
@@ -51,14 +61,21 @@ def parse_google_sheet_public(url_or_id: str, sheet_name: str | None = None) -> 
             # Need gid; try to find it
             csv_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv&sheet={sheet_name}"
 
-        with urllib.request.urlopen(csv_url) as response:
-            content = response.read().decode("utf-8")
+        max_bytes = Limits.from_env().max_file_bytes
+        with urllib.request.urlopen(csv_url, timeout=FETCH_TIMEOUT_S) as response:
+            raw = response.read(max_bytes + 1)
+        if len(raw) > max_bytes:
+            raise ParseLimitExceeded("The Google Sheet is larger than the size limit.")
+        content = raw.decode("utf-8")
 
         _parse_csv_content(content, "Sheet1", model)
         model.file_hash = hashlib.sha256(content.encode()).hexdigest()
         return model
-    except Exception as e:
-        raise ValueError(f"Failed to fetch public Google Sheet: {e}")
+    except ModelDiffError:
+        raise
+    except Exception:
+        log.warning("gsheets_public_fetch_failed", exc_info=True)
+        raise SheetFetchError(_FETCH_FAILED)
 
 
 def parse_google_sheet_auth(url_or_id: str, credentials_path: str | None = None,
@@ -77,20 +94,25 @@ def parse_google_sheet_auth(url_or_id: str, credentials_path: str | None = None,
         import gspread
         from google.oauth2.service_account import Credentials
     except ImportError:
-        raise ImportError("gspread and google-auth are required for Google Sheets support. "
-                          "Install with: pip install gspread google-auth")
+        raise FeatureUnavailable("Authenticated Google Sheets needs extra packages. "
+                                 "Install with: pip install \"yoraito-model-diff[sheets]\"")
 
     sheet_id = _extract_sheet_id(url_or_id)
 
-    if credentials_path:
-        scopes = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
-        creds = Credentials.from_service_account_file(credentials_path, scopes=scopes)
-        gc = gspread.authorize(creds)
-    else:
-        # Try default credentials
-        gc = gspread.service_account()
+    try:
+        if credentials_path:
+            scopes = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
+            creds = Credentials.from_service_account_file(credentials_path, scopes=scopes)
+            gc = gspread.authorize(creds)
+        else:
+            # Try default credentials
+            gc = gspread.service_account()
 
-    spreadsheet = gc.open_by_key(sheet_id)
+        spreadsheet = gc.open_by_key(sheet_id)
+    except Exception:
+        log.warning("gsheets_auth_open_failed", exc_info=True)
+        raise SheetFetchError("Could not open the Google Sheet with the configured service account. "
+                              "Check the link and that the sheet is shared with it.")
     model = Model(file_path=f"gsheets:{sheet_id}", file_hash="")
 
     all_content = []
@@ -154,6 +176,19 @@ def parse_google_sheet(url_or_id: str, credentials_path: str | None = None,
     if public:
         return parse_google_sheet_public(url_or_id)
     return parse_google_sheet_auth(url_or_id, credentials_path, sheet_names)
+
+
+def parse_google_sheet_from_env(url_or_id: str, sheet_names: list[str] | None = None) -> Model:
+    """Parse a Google Sheet using server-side configuration only.
+
+    If ``YORAITO_GOOGLE_CREDENTIALS`` (path to a service-account JSON) is set in the
+    environment, use authenticated access; otherwise the public CSV export. The
+    credentials path is NEVER taken from a request, a CLI argument or an MCP call.
+    """
+    credentials_path = os.environ.get(CREDENTIALS_ENV, "").strip()
+    if credentials_path:
+        return parse_google_sheet_auth(url_or_id, credentials_path, sheet_names)
+    return parse_google_sheet_public(url_or_id)
 
 
 def _parse_csv_content(content: str, sheet_name: str, model: Model):

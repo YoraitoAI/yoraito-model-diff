@@ -9,6 +9,19 @@ from pathlib import Path
 from typing import Any
 
 import openpyxl
+from defusedxml.common import DefusedXmlException
+
+from yoraito_model_diff.errors import (
+    CorruptWorkbook,
+    InputFileNotFound,
+    ModelDiffError,
+    UnsupportedFile,
+)
+from yoraito_model_diff.limits import CellCounter, Deadline, Limits, preflight_file
+from yoraito_model_diff.log import get_logger
+
+log = get_logger("parser")
+CHECK_EVERY_CELLS = 2000  # how often the reading loops look at the clock
 
 
 @dataclass
@@ -53,9 +66,40 @@ def _file_hash(path: Path) -> str:
     return h.hexdigest()
 
 
-def parse_excel(path: Path) -> Model:
-    """Parse an Excel file (.xlsx) into a Model."""
-    wb = openpyxl.load_workbook(path, data_only=False)
+def _caused_by_forbidden_xml(error: BaseException) -> bool:
+    """True if defusedxml refused the file. openpyxl re-wraps it in a plain ValueError, so walk the chain."""
+    seen = 0
+    while error is not None and seen < 10:
+        if isinstance(error, DefusedXmlException):
+            return True
+        error = error.__cause__ or error.__context__
+        seen += 1
+    return False
+
+
+def parse_excel(path: Path, limits: Limits | None = None) -> Model:
+    """Parse an Excel file (.xlsx) into a Model.
+
+    Enforces the shared resource limits (see ``limits.py``): zip/dimension pre-flight,
+    a cell-count cap and a cooperative wall-clock deadline. Raises ``ModelDiffError``
+    subclasses with user-safe messages; technical detail goes to the log.
+    """
+    limits = limits or Limits.from_env()
+    preflight_file(path, limits)
+    deadline = Deadline(limits.parse_timeout_s)
+    counter = CellCounter(limits.max_cells)
+
+    try:
+        wb = openpyxl.load_workbook(path, data_only=False)
+    except ModelDiffError:
+        raise
+    except Exception as e:
+        if _caused_by_forbidden_xml(e):
+            log.warning("workbook_forbidden_xml", exc_info=True)
+            raise CorruptWorkbook("The workbook contains XML constructs that are not allowed and was refused.")
+        log.warning("workbook_load_failed", exc_info=True)
+        raise CorruptWorkbook("The workbook could not be read. The file may be damaged or not a real .xlsx.")
+    deadline.check()
     model = Model(file_path=str(path), file_hash=_file_hash(path))
 
     # Extract named ranges
@@ -93,6 +137,9 @@ def parse_excel(path: Path) -> Model:
             for cell in row:
                 if cell.value is None:
                     continue
+                counter.add()
+                if counter.count % CHECK_EVERY_CELLS == 0:
+                    deadline.check()
                 from openpyxl.utils import get_column_letter
                 ref = f"{get_column_letter(cell.column)}{cell.row}"
                 sheet.cells[ref] = Cell(
@@ -118,30 +165,41 @@ def parse_excel(path: Path) -> Model:
     return model
 
 
-def parse_csv(path: Path) -> Model:
-    """Parse a CSV file into a Model (single sheet)."""
+def parse_csv(path: Path, limits: Limits | None = None) -> Model:
+    """Parse a CSV file into a Model (single sheet). Same limits as ``parse_excel``."""
+    limits = limits or Limits.from_env()
+    preflight_file(path, limits)
+    deadline = Deadline(limits.parse_timeout_s)
+    counter = CellCounter(limits.max_cells)
     model = Model(file_path=str(path), file_hash=_file_hash(path))
     sheet = Sheet(name="Sheet1")
 
-    with open(path, "r", newline="", encoding="utf-8-sig") as f:
-        reader = csv.reader(f)
-        row_num = 0
-        max_col = 0
-        for row in reader:
-            row_num += 1
-            for col_idx, value in enumerate(row, 1):
-                if value == "":
-                    continue
-                from openpyxl.utils import get_column_letter
-                ref = f"{get_column_letter(col_idx)}{row_num}"
-                sheet.cells[ref] = Cell(
-                    sheet="Sheet1",
-                    ref=ref,
-                    value=value,
-                )
-                max_col = max(max_col, col_idx)
+    try:
+        with open(path, "r", newline="", encoding="utf-8-sig") as f:
+            reader = csv.reader(f)
+            row_num = 0
+            max_col = 0
+            for row in reader:
+                row_num += 1
+                for col_idx, value in enumerate(row, 1):
+                    if value == "":
+                        continue
+                    counter.add()
+                    if counter.count % CHECK_EVERY_CELLS == 0:
+                        deadline.check()
+                    from openpyxl.utils import get_column_letter
+                    ref = f"{get_column_letter(col_idx)}{row_num}"
+                    sheet.cells[ref] = Cell(
+                        sheet="Sheet1",
+                        ref=ref,
+                        value=value,
+                    )
+                    max_col = max(max_col, col_idx)
 
-        sheet.dimensions = (row_num, max_col)
+            sheet.dimensions = (row_num, max_col)
+    except (UnicodeDecodeError, csv.Error):
+        log.warning("csv_unreadable", exc_info=True)
+        raise CorruptWorkbook("The CSV file could not be read. Save it as UTF-8 text and try again.")
 
     model.sheets["Sheet1"] = sheet
     return model
@@ -153,16 +211,15 @@ def parse_file(path: Path) -> Model:
     suffix = path.suffix.lower()
 
     if suffix == ".xls":
-        raise ValueError(
+        raise UnsupportedFile(
             "Legacy .xls files are not supported. Open the file in Excel and use "
             "Save As -> Excel Workbook (.xlsx), then compare the .xlsx."
         )
-    if suffix == ".xlsx":
-        return parse_excel(path)
-    elif suffix == ".csv":
-        return parse_csv(path)
-    else:
-        raise ValueError(f"Unsupported file format: {suffix}")
+    if suffix not in (".xlsx", ".csv"):
+        raise UnsupportedFile(f"Unsupported file format: {suffix or '(no extension)'}. Use .xlsx or .csv.")
+    if not path.is_file():
+        raise InputFileNotFound("The file was not found.")
+    return parse_excel(path) if suffix == ".xlsx" else parse_csv(path)
 
 
 def parse_files(path_a: Path, path_b: Path) -> tuple[Model, Model]:

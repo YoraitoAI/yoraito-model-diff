@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from yoraito_model_diff.diff import DiffResult, CellChange
+from yoraito_model_diff.errors import FeatureUnavailable
 
 
 def generate_console(result: DiffResult, show_formulas: bool = False, show_shifts: bool = False) -> str:
@@ -298,7 +299,8 @@ def generate_pdf(result: DiffResult, output_path: str) -> None:
         from reportlab.lib.colors import HexColor
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
     except ImportError:
-        raise ImportError("reportlab is required for PDF export. Install with: pip install reportlab")
+        raise FeatureUnavailable("PDF export needs the reportlab package. "
+                                 "Install with: pip install \"yoraito-model-diff[pdf]\"")
 
     doc = SimpleDocTemplate(output_path, pagesize=letter, rightMargin=0.75*inch, leftMargin=0.75*inch, topMargin=0.75*inch, bottomMargin=0.75*inch)
     styles = getSampleStyleSheet()
