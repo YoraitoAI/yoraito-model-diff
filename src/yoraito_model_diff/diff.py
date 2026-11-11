@@ -81,6 +81,8 @@ class DiffResult:
     cells_added: int = 0
     cells_removed: int = 0
     cells_format_changed: int = 0
+    # Per old-sheet-name alignment (rows/cols in B, and the mapper); keyed as alignments below.
+    alignments: dict[str, SheetAlignment] = field(default_factory=dict)
 
     def summary(self) -> str:
         parts = []
@@ -344,6 +346,7 @@ def diff_models(model_a: Model, model_b: Model, align: bool = True) -> DiffResul
 
     alignments = {old: (align_sheets(model_a.sheets[old], model_b.sheets[new]) if align else SheetAlignment())
                   for old, new, _ in pairs}
+    result.alignments = alignments
     mapper = WorkbookMapper(alignments, dict(result.sheets_renamed))
     formula_mapper = None if mapper.identity else mapper
 

@@ -20,8 +20,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 SCHEMA_VERSION = "1.0"
 
-Scalar = Union[str, int, float, bool, None]
+SCALAR = Union[str, int, float, bool, None]
 ChangeType = Literal["added", "removed", "changed", "format_changed"]
+Reason = Literal[
+    "value_changed",     # same formula, different constant or saved value
+    "formula_changed",   # different formula (saved value same or missing)
+    "formula_and_value", # different formula and different saved value
+    "format_only",       # only the number format changed
+    "cell_added",
+    "cell_removed",
+]
 Severity = Literal["high", "medium", "low"]
 
 
@@ -78,8 +86,11 @@ class Change(_Model):
     row: int
     col: int
     type: ChangeType
-    old_value: Scalar = None
-    new_value: Scalar = None
+    reason: Reason = Field(description="Why the cell is in the result, in one word.")
+    severity: Severity = Field(default="low", description="high: 10+ cells depend on it; medium: some do; low: none.")
+    impact_count: int = Field(default=0, description="Cells downstream that read this one (file B).")
+    old_value: SCALAR = None
+    new_value: SCALAR = None
     old_formula: Optional[str] = None
     new_formula: Optional[str] = None
     old_format: Optional[str] = None
@@ -95,13 +106,13 @@ class ValueEffect(_Model):
     row: int
     col: int
     formula: str
-    old_value: Scalar = None
-    new_value: Scalar = None
+    old_value: SCALAR = None
+    new_value: SCALAR = None
 
 
 class PreviewCell(_Model):
     cell: str
-    value: Scalar = None
+    value: SCALAR = None
     formula: Optional[str] = None
 
 
@@ -115,7 +126,20 @@ class StructuralChange(_Model):
     affected_cells: int = Field(default=0, description="Non-empty cells in the affected rows/columns.")
     blank: bool = Field(default=False, description="True when the rows/columns held no cells.")
     range: Optional[str] = Field(default=None, description="Bounding A1 range of the affected cells.")
+    severity: Severity = Field(default="low", description="high: 10+ cells affected; medium: some; low: blank lines.")
     preview: list[PreviewCell] = Field(default=[], description="The first few cells, so a reviewer sees what it was.")
+
+
+class ChangeGroup(_Model):
+    """Changes that belong together for review: one row with several edits, or one structural event."""
+    id: str = Field(description="Stable within one result: g1, g2, ...")
+    kind: Literal["row", "single", "event"]
+    sheet: str
+    label: str = Field(description="What the group is, in one line ('Row 5', 'B7', 'Rows 10-12 inserted').")
+    index: Optional[str] = Field(default=None, description="Row number / column letter when kind is row.")
+    change_ids: list[str] = Field(default=[], description="Change ids in this group (empty for an event group).")
+    event: Optional[int] = Field(default=None, description="0-based position in 'structure' for an event group.")
+    severity: Severity = "low"
 
 
 class Impact(_Model):
@@ -143,6 +167,8 @@ class Summary(_Model):
     cells_removed: int = 0
     cells_format_changed: int = 0
     value_effects: int = Field(default=0, description="Formula cells whose value moved without their formula changing.")
+    high_impact: int = Field(default=0, description="Changes that 10+ downstream cells depend on.")
+    checks_failed: int = Field(default=0, description="Sanity checks that raised something to review.")
     sheets_added: int = 0
     sheets_removed: int = 0
     sheets_renamed: int = 0
@@ -157,6 +183,7 @@ class DiffReport(_Model):
     named_ranges: NamedRangesSection
     changes: list[Change] = []
     structure: list[StructuralChange] = []
+    groups: list[ChangeGroup] = Field(default=[], description="Changes grouped for review, ranked by severity.")
     value_effects: list[ValueEffect] = []
     impact: list[Impact] = []
     checks: list[Check] = []

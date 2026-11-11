@@ -12,7 +12,7 @@ must pass after every commit.
 | 2 | One result schema | **Done** |
 | 3 | Values, not just formulas | **Done** |
 | 4 | Inserted rows and columns | **Done** (`align.py` replaces `shifted.py`; 239 tests pass; benchmark 20k×20 correct) |
-| 5 | Classify, group, rank, check | todo |
+| 5 | Classify, group, rank, check | **Done** (`reason`/`severity` on every change, `groups` ranked, 3 sanity checks; 254 tests pass) |
 | 6 | Review workflow + reports | todo |
 | 7 | New web UI from the designs | todo |
 | 8 | AI hardening | todo |
@@ -61,4 +61,9 @@ the base install. Anything else needs a strong reason recorded below.
 - **Formulas across insertions.** `formulas_equivalent` converts both formulas to relative R1C1; with a non-identity alignment, `WorkbookMapper` remaps A's references into B's coordinates first (a formula that moved with its row is not a change; a re-targeted reference is). B-side relative forms are reused from the alignment's cached signatures rather than converted a second time.
 - **Benchmark honesty.** `scripts/benchmark.py` writes version B directly with Excel-adjusted formula references — `openpyxl`'s `insert_rows` does not adjust formulas, so simulating an insertion with it produces garbage. Budget: engine (align+diff) ≤ 15 s for 20k×20, best-of-3 timing, scaled by a measured CPU calibration so background load cannot fail the run. Measured: engine ≈ 12 s; parse ≈ 24 s for both files (reported separately; the Phase 3 streaming reader remains the larger cost).
 - **Machine-speed noise.** Wall-clock timings on the dev machine varied ~3x between runs in one session; that is why the budget is best-of-3 and calibration-scaled, and why numbers in docs are labelled min-of-3.
+- **Phase 5 classification.** Every `Change` carries a `reason`: `value_changed` (same formula, different constant/saved value), `formula_changed` (different formula, value same or missing), `formula_and_value`, `format_only`, `cell_added`, `cell_removed`. `Severity` comes from the impact count on file B: high > 10 dependents (same threshold as `impact.is_high_impact`), medium ≥ 1, else low; structural events use the same threshold on `affected_cells`.
+- **Phase 5 groups.** `groups` = rows holding ≥ 2 changes (one group), single edits (one group each), and every structural event (an "event" group pointing into `structure`). Groups are ranked high-first by severity, then by first change position — the web UI sorts client-side instead of re-ranking. No column groups: rows cover the review flow; columns are rare and ambiguous.
+- **Phase 5 checks (no recalculation).** Three checks only, all grounded in parsed data and the alignment: `ref_lost` (high) — a formula in B contains `#REF!`, so Excel already lost its target; `ref_to_blank` (medium) — a formula reads a cell on a newly inserted row/column (including blank-inserted lines, which is why `blank_inserted` feeds the check) that is still empty; `value_unmoved` (low) — the formula changed but Excel's saved value did not. One Check per sheet per code (never per cell), with a count in the message. `summary.checks_failed` counts them.
+- **networkx not adopted (yet).** Approved as a library, but the existing BFS dependency graph in `impact.py` is tested, cycle-safe and needs no new dependency; swapping it for networkx would change nothing user-visible. Revisit if graphs get bigger than memory or need community detection.
+- **AI prompt.** The LLM prompt now includes structural events, high-impact count and the checks, so summaries can mention them (Phase 8 hardening builds on this).
 

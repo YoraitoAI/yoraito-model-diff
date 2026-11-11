@@ -104,6 +104,11 @@ def generate_console(report: DiffReport, show_formulas: bool = False, show_shift
     if report.warnings:
         lines.append("")
 
+    if report.checks:
+        lines.append("Checks — look at these before trusting the result:")
+        lines += [f"  [{c.severity}] {c.message}" for c in report.checks]
+        lines.append("")
+
     if report.value_effects:
         lines.append(f"{_effects_title(report)}:")
         for e in report.value_effects[:EFFECTS_MAX]:
@@ -208,6 +213,9 @@ def generate_markdown(report: DiffReport) -> str:
 
     if report.structure:
         lines += ["## Structure", ""] + [f"- {_structure_line(x)}" for x in report.structure] + [""]
+
+    if report.checks:
+        lines += ["## Checks", ""] + [f"- **[{c.severity}]** {c.message}" for c in report.checks] + [""]
 
     if report.warnings:
         lines += ["## Notes", ""] + [f"- {w}" for w in report.warnings] + [""]

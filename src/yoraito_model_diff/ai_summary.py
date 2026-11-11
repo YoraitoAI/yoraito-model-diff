@@ -42,7 +42,19 @@ def build_diff_summary(report: DiffReport) -> str:
         lines.append(f"Sheets added: {', '.join(report.sheets.added)}")
     if report.sheets.removed:
         lines.append(f"Sheets removed: {', '.join(report.sheets.removed)}")
+    if report.summary.high_impact:
+        lines.append(f"High-impact changes (10+ downstream cells depend on them): {report.summary.high_impact}")
     lines.append("")
+
+    if report.structure:
+        lines.append("Structure:")
+        lines += [f"  {x.sheet}: {x.kind}, at {x.index} x{getattr(x, 'count', 1)}" for x in report.structure]
+        lines.append("")
+
+    if report.checks:
+        lines.append("Checks (review before trusting the result):")
+        lines += [f"  [{c.severity}] {c.message}" for c in report.checks]
+        lines.append("")
 
     by_sheet: dict[str, list] = {}
     for change in report.changes:

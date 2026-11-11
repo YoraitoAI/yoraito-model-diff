@@ -23,6 +23,7 @@ Factual snapshot of the repository for engineers and AI assistants joining the p
 | AI summary | **Plumbing works (verified)** with a local Ollama model; cloud paths **(not verified live)** | §7 |
 | Named ranges | Works for defined names (workbook and, on this branch, sheet scope) | `tests/test_parser.py`, `test_regressions.py` |
 | Row/column insertion detection | **Phase 4: real alignment** — inserts/deletes/moves detected as structural events that drive the cell diff; formulas compared in relative R1C1 form so a moved formula is not a "change" | §4.7 |
+| Classify / group / rank / check | **Phase 5: done** — every change carries a `reason` and impact-based `severity`; `groups` (rows with several edits, single edits, structural events) ranked high-first; checks flag `#REF!` formulas, formulas reading blank new lines, and formula edits that did not move the value | §4.8 |
 | PDF export | Report tests pass with `reportlab` 5.1 in a clean env (PDF *content* not inspected); returns a clear `feature_unavailable` error if `reportlab` is missing | `report.generate_pdf` |
 | MCP server (7 tools) | **Works (verified, Phase 1)**: clean env with `mcp` 2.3.0, all 7 MCP tests pass; import path `mcp.server.mcpserver.MCPServer` is correct for `mcp` 2.x only (the bound was `>=1.0`, now `>=2.0`) | §8 |
 | Google Sheets diff | Public path: CSV parsing unit-tested only, **network path not exercised**; authenticated path needs undeclared-by-default `gspread` | §8 |
@@ -230,6 +231,15 @@ Structure events (`diff._structure_events`): inserted/deleted/moved runs become 
 The alignment drives the cell diff (`diff._diff_sheet`): a cell inside an inserted/deleted row or column is reported **once** as a structural event, never as per-cell added/removed. Formula equality (`formula.formulas_equivalent`) converts both formulas to relative R1C1 form; when the alignment is non-identity, A's references are first remapped into B's coordinates through `WorkbookMapper`, so `=SUM(B2:B11)` above a new row 2 is the same formula as `=SUM(B3:B12)`, while a reference that now targets a different line item is a change. B-side relative forms come from the alignment's cached signatures (no second conversion).
 
 Complexity: difflib is near-linear on distinct signatures; the LIS is O(n log n); the residual pairing is linear. `scripts/benchmark.py` builds 20,000 rows × 20 columns with 10 edits and one Excel-adjusted inserted row (it writes version B directly — `openpyxl`'s `insert_rows` does not adjust formulas, Excel does): parse ≈ 24 s for both files, engine (align+diff) ≈ 12 s best-of-3 with the budget load-calibrated (`_calibration()`) and set to 15 s.
+
+### 4.8 Classify, group, rank, check (`result.py`, `checks.py`; Phase 5)
+
+`diff_models` now keeps the per-sheet `SheetAlignment`s on `DiffResult.alignments` (keyed by A's sheet name; `checks.py` maps B's name back through the renames), so consumers can ask coordinate questions without re-aligning.
+
+- **Classify:** every `Change` carries `reason` (`value_changed`, `formula_changed`, `formula_and_value`, `format_only`, `cell_added`, `cell_removed`) and `severity` from its `impact_count` on file B: high > 10 dependents (the same threshold as `Impact.is_high_impact`), medium ≥ 1, low otherwise. `summary.high_impact` counts the high ones.
+- **Group:** `groups` holds one group per row with ≥ 2 changes (`kind: "row"`), one per single change (`"single"`), and one per structural event (`"event"`, pointing at `structure[i]`). Ranked by severity (high first), then by first member position. `ChangeGroup` = id, kind, sheet, label, index, change_ids, event, severity.
+- **Check (`checks.py::run_checks`):** `ref_lost` (high) — a formula in B contains `#REF!` (Excel already lost the target); `ref_to_blank` (medium) — a same-sheet formula reads cells on a newly inserted row/column — `blank_inserted` lines included — that are still empty (capped at 64 cells per reference so whole-column reads are not enumerated); `value_unmoved` (low) — formula changed but Excel's saved value did not. One `Check` per (sheet, code) with a count in the message; `summary.checks_failed` counts them. Console and Markdown reports print a Checks section; JSON carries the full list.
+- **AI prompt:** `build_diff_summary` now includes structural events, the high-impact count and the checks.
 
 ---
 

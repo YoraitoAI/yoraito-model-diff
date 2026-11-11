@@ -9,6 +9,8 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 - **Cell-level diff** — Compare every cell across two models
 - **Formula analysis** — Detect formula changes, dependency impact
 - **Inserted rows and columns** — Real 2D alignment: an inserted row is one structural event, not hundreds of "changed" cells; formulas are compared in relative form so a formula that moved with its row is not a change
+- **Classify, group, rank** — Every change says why it changed and how much it matters (impact-based severity); related changes are grouped per row and ranked high-first for review
+- **Sanity checks** — Flags `#REF!` formulas, formulas reading blank newly-inserted lines, and formula edits that did not move the value
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
 - **AI summaries** — LLM explains changes in plain English (optional)

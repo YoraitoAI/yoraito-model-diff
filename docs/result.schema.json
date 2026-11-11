@@ -35,6 +35,36 @@
           "title": "Type",
           "type": "string"
         },
+        "reason": {
+          "description": "Why the cell is in the result, in one word.",
+          "enum": [
+            "value_changed",
+            "formula_changed",
+            "formula_and_value",
+            "format_only",
+            "cell_added",
+            "cell_removed"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "severity": {
+          "default": "low",
+          "description": "high: 10+ cells depend on it; medium: some do; low: none.",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "impact_count": {
+          "default": 0,
+          "description": "Cells downstream that read this one (file B).",
+          "title": "Impact Count",
+          "type": "integer"
+        },
         "old_value": {
           "anyOf": [
             {
@@ -145,9 +175,92 @@
         "cell",
         "row",
         "col",
-        "type"
+        "type",
+        "reason"
       ],
       "title": "Change",
+      "type": "object"
+    },
+    "ChangeGroup": {
+      "additionalProperties": false,
+      "description": "Changes that belong together for review: one row with several edits, or one structural event.",
+      "properties": {
+        "id": {
+          "description": "Stable within one result: g1, g2, ...",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "row",
+            "single",
+            "event"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "label": {
+          "description": "What the group is, in one line ('Row 5', 'B7', 'Rows 10-12 inserted').",
+          "title": "Label",
+          "type": "string"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Row number / column letter when kind is row.",
+          "title": "Index"
+        },
+        "change_ids": {
+          "default": [],
+          "description": "Change ids in this group (empty for an event group).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Change Ids",
+          "type": "array"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "0-based position in 'structure' for an event group.",
+          "title": "Event"
+        },
+        "severity": {
+          "default": "low",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "sheet",
+        "label"
+      ],
+      "title": "ChangeGroup",
       "type": "object"
     },
     "Check": {
@@ -573,6 +686,17 @@
           "description": "Bounding A1 range of the affected cells.",
           "title": "Range"
         },
+        "severity": {
+          "default": "low",
+          "description": "high: 10+ cells affected; medium: some; low: blank lines.",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
         "preview": {
           "default": [],
           "description": "The first few cells, so a reviewer sees what it was.",
@@ -623,6 +747,18 @@
           "default": 0,
           "description": "Formula cells whose value moved without their formula changing.",
           "title": "Value Effects",
+          "type": "integer"
+        },
+        "high_impact": {
+          "default": 0,
+          "description": "Changes that 10+ downstream cells depend on.",
+          "title": "High Impact",
+          "type": "integer"
+        },
+        "checks_failed": {
+          "default": 0,
+          "description": "Sanity checks that raised something to review.",
+          "title": "Checks Failed",
           "type": "integer"
         },
         "sheets_added": {
@@ -760,6 +896,15 @@
         "$ref": "#/$defs/StructuralChange"
       },
       "title": "Structure",
+      "type": "array"
+    },
+    "groups": {
+      "default": [],
+      "description": "Changes grouped for review, ranked by severity.",
+      "items": {
+        "$ref": "#/$defs/ChangeGroup"
+      },
+      "title": "Groups",
       "type": "array"
     },
     "value_effects": {
