@@ -221,6 +221,30 @@
           "description": "Number of non-empty cells read.",
           "title": "Cells",
           "type": "integer"
+        },
+        "formula_cells": {
+          "default": 0,
+          "description": "Number of formula cells.",
+          "title": "Formula Cells",
+          "type": "integer"
+        },
+        "formula_cells_with_values": {
+          "default": 0,
+          "description": "Formula cells that carry a value saved by Excel.",
+          "title": "Formula Cells With Values",
+          "type": "integer"
+        },
+        "saved_values": {
+          "default": "not_needed",
+          "description": "'missing': has formulas but was never calculated in Excel, so values cannot be compared.",
+          "enum": [
+            "not_needed",
+            "complete",
+            "partial",
+            "missing"
+          ],
+          "title": "Saved Values",
+          "type": "string"
         }
       },
       "required": [
@@ -490,6 +514,12 @@
           "title": "Cells Format Changed",
           "type": "integer"
         },
+        "value_effects": {
+          "default": 0,
+          "description": "Formula cells whose value moved without their formula changing.",
+          "title": "Value Effects",
+          "type": "integer"
+        },
         "sheets_added": {
           "default": 0,
           "title": "Sheets Added",
@@ -507,6 +537,83 @@
         }
       },
       "title": "Summary",
+      "type": "object"
+    },
+    "ValueEffect": {
+      "additionalProperties": false,
+      "description": "A formula cell whose formula did not change but whose saved value did: it moved because\nsomething upstream changed.",
+      "properties": {
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "row": {
+          "title": "Row",
+          "type": "integer"
+        },
+        "col": {
+          "title": "Col",
+          "type": "integer"
+        },
+        "formula": {
+          "title": "Formula",
+          "type": "string"
+        },
+        "old_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Value"
+        },
+        "new_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Value"
+        }
+      },
+      "required": [
+        "sheet",
+        "cell",
+        "row",
+        "col",
+        "formula"
+      ],
+      "title": "ValueEffect",
       "type": "object"
     }
   },
@@ -548,6 +655,14 @@
         "$ref": "#/$defs/StructuralChange"
       },
       "title": "Structure",
+      "type": "array"
+    },
+    "value_effects": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ValueEffect"
+      },
+      "title": "Value Effects",
       "type": "array"
     },
     "impact": {

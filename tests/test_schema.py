@@ -48,9 +48,10 @@ def test_report_has_the_documented_top_level_shape(pair):
     assert report.schema_version == "1.0" == SCHEMA_VERSION
     data = report.model_dump(mode="json")
     assert set(data) == {"schema_version", "engine_version", "files", "summary", "sheets", "named_ranges",
-                         "changes", "structure", "impact", "checks", "warnings"}
+                         "changes", "structure", "value_effects", "impact", "checks", "warnings"}
     assert set(data["files"]) == {"a", "b"}
-    assert set(data["files"]["a"]) == {"name", "sha256", "kind", "sheets", "cells"}
+    assert set(data["files"]["a"]) == {"name", "sha256", "kind", "sheets", "cells", "formula_cells",
+                                       "formula_cells_with_values", "saved_values"}
     assert set(data["sheets"]) == {"added", "removed", "renamed", "unchanged"}
 
 

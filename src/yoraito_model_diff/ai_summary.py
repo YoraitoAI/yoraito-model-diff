@@ -52,16 +52,18 @@ def build_diff_summary(report: DiffReport) -> str:
         lines.append(f"Sheet: {sheet}")
         for change in changes[:20]:
             if change.type == "changed":
-                line = f"  {change.cell}: {change.old_value!r} -> {change.new_value!r}"
+                old = change.old_value if change.old_value is not None else change.old_formula
+                new = change.new_value if change.new_value is not None else change.new_formula
+                line = f"  {change.cell}: {old!r} -> {new!r}"
                 if change.old_formula or change.new_formula:
                     fc = compare_formulas(change.old_formula, change.new_formula)
                     if fc:
                         line += f"  (formula: {summarize_formula_change(fc)})"
                 lines.append(line)
             elif change.type == "added":
-                lines.append(f"  {change.cell}: + {change.new_value!r}")
+                lines.append(f"  {change.cell}: + {(change.new_value if change.new_value is not None else change.new_formula)!r}")
             elif change.type == "removed":
-                lines.append(f"  {change.cell}: - {change.old_value!r}")
+                lines.append(f"  {change.cell}: - {(change.old_value if change.old_value is not None else change.old_formula)!r}")
         if len(changes) > 20:
             lines.append(f"  ... and {len(changes) - 20} more changes")
         lines.append("")

@@ -107,9 +107,9 @@ def test_parse_merged_cells(tmp_path):
 
     model = parse_file(path)
     sheet = model.sheets["Sheet"]
-    assert sheet.cells["A1"].is_merged is True
+    # The merged-cell flag was dropped: streaming (read-only) mode does not expose it and nothing used it.
+    assert sheet.cells["A1"].value is not None
     assert "B1" not in sheet.cells  # merged cell with no value is skipped
-    assert sheet.cells["A2"].is_merged is False
 
 
 def test_parse_hidden_sheet(tmp_path):

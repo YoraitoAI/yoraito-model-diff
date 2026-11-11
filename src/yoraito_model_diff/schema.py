@@ -7,8 +7,9 @@ It is built in exactly one place (``result.build_diff_report``). The JSON Schema
 Conventions
 * Cells are addressed ``sheet`` + A1 ``cell`` and also carry numeric ``row``/``col`` (1-based);
   every list of cells is sorted by sheet order, then row, then column (never as text).
-* ``old_value`` / ``new_value`` are what the cell *holds*: the constant, or for formula cells
-  the formula text (until saved values are read, see ``value`` fields added in later phases).
+* ``old_value`` / ``new_value`` are what the cell *shows*: the constant, or for a formula cell the value
+  Excel last saved for it (``null`` if the file was never calculated; see ``files.*.saved_values`` and
+  ``warnings``). The formula itself is in ``old_formula`` / ``new_formula``.
 """
 
 from __future__ import annotations
@@ -34,6 +35,11 @@ class FileInfo(_Model):
     kind: Literal["xlsx", "csv", "gsheets"]
     sheets: int = Field(description="Number of sheets read.")
     cells: int = Field(description="Number of non-empty cells read.")
+    formula_cells: int = Field(default=0, description="Number of formula cells.")
+    formula_cells_with_values: int = Field(default=0, description="Formula cells that carry a value saved by Excel.")
+    saved_values: Literal["not_needed", "complete", "partial", "missing"] = Field(
+        default="not_needed",
+        description="'missing': has formulas but was never calculated in Excel, so values cannot be compared.")
 
 
 class Files(_Model):
@@ -80,6 +86,18 @@ class Change(_Model):
     new_format: Optional[str] = None
 
 
+class ValueEffect(_Model):
+    """A formula cell whose formula did not change but whose saved value did: it moved because
+    something upstream changed."""
+    sheet: str
+    cell: str
+    row: int
+    col: int
+    formula: str
+    old_value: Scalar = None
+    new_value: Scalar = None
+
+
 class StructuralChange(_Model):
     kind: Literal["row_inserted", "row_deleted", "column_inserted", "column_deleted"]
     sheet: str
@@ -112,6 +130,7 @@ class Summary(_Model):
     cells_added: int = 0
     cells_removed: int = 0
     cells_format_changed: int = 0
+    value_effects: int = Field(default=0, description="Formula cells whose value moved without their formula changing.")
     sheets_added: int = 0
     sheets_removed: int = 0
     sheets_renamed: int = 0
@@ -126,6 +145,7 @@ class DiffReport(_Model):
     named_ranges: NamedRangesSection
     changes: list[Change] = []
     structure: list[StructuralChange] = []
+    value_effects: list[ValueEffect] = []
     impact: list[Impact] = []
     checks: list[Check] = []
     warnings: list[str] = Field(default=[], description="Plain-language notices about the data or the result.")

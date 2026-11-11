@@ -10,7 +10,7 @@ must pass after every commit.
 |---|---|---|
 | 1 | Release hygiene (lockfile, CI, safe errors, parse limits) | **Done** (commit `876b027`); Linux CI legs reproduced locally in WSL, macOS legs not runnable here |
 | 2 | One result schema | **Done** |
-| 3 | Values, not just formulas | todo |
+| 3 | Values, not just formulas | **Done** |
 | 4 | Inserted rows and columns | todo |
 | 5 | Classify, group, rank, check | todo |
 | 6 | Review workflow + reports | todo |
@@ -41,4 +41,18 @@ the base install. Anything else needs a strong reason recorded below.
 - **Interim.** `structure` is filled from the old shift detector until Phase 4 replaces it; `checks` is empty until Phase 5.
 - **Tooling note.** Shell heredocs in this environment halve backslashes, so any file containing backslashes is written
   with the file-write tool, not a heredoc.
+- **Phase 3 reading.** Each workbook is streamed twice in read-only mode (formulas as written, then `data_only=True` for
+  Excel's saved values; the second pass is skipped when there are no formulas). `Cell.cached_value` holds the saved
+  value; `Model.saved_values_status` is `not_needed | complete | partial | missing`. Formula cells are recognised by
+  openpyxl's cell type (a text constant such as "=just text" is no longer mistaken for a formula).
+- **Dimension trap.** In read-only mode openpyxl trusts a sheet's declared `<dimension>`, so a file with a wrong one would
+  silently lose cells. The reader calls `ws.reset_dimensions()` before each pass; a test covers it.
+- **Meaning of values.** In the result, `old_value`/`new_value` is what the cell shows: the constant, or for a formula cell
+  Excel's saved value (null if never calculated). Formula text is in `old_formula`/`new_formula`. Cells whose formula is
+  unchanged but whose saved value moved go in a separate `value_effects` list (not in `changes`, not in `total_changes`),
+  so "edits" and "consequences" stay distinct. Float noise below 1e-12 is not a change.
+- **Missing values are said out loud.** `files.*.saved_values` and plain-language `warnings` (never-calculated file,
+  or only some formulas saved); no effects are guessed for such files.
+- **Dropped.** `Cell.is_merged` (read-only mode does not expose merged cells and nothing used the flag).
+- **Version store.** `version_data` gained a `cached_value` column so `vdiff` can report value effects.
 

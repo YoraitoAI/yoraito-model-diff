@@ -31,6 +31,22 @@ def _shown(value) -> str:
     return "" if value is None else str(value)
 
 
+def _old(c: Change):
+    """What to show for the old side: the value, or the formula when the file has no saved value."""
+    return c.old_value if c.old_value is not None else c.old_formula
+
+
+def _new(c: Change):
+    return c.new_value if c.new_value is not None else c.new_formula
+
+
+EFFECTS_MAX = 25
+
+
+def _effects_title(report: DiffReport) -> str:
+    return f"Values that moved without their formula changing ({len(report.value_effects)})"
+
+
 def _structure_line(s) -> str:
     return f"{s.kind.replace('_', ' ').capitalize()}: {s.count} at {s.index} ({s.affected_cells} cells)"
 
@@ -78,6 +94,14 @@ def generate_console(report: DiffReport, show_formulas: bool = False, show_shift
     if report.warnings:
         lines.append("")
 
+    if report.value_effects:
+        lines.append(f"{_effects_title(report)}:")
+        for e in report.value_effects[:EFFECTS_MAX]:
+            lines.append(f"  {e.sheet}!{e.cell}: {e.old_value!r} -> {e.new_value!r}")
+        if len(report.value_effects) > EFFECTS_MAX:
+            lines.append(f"  ... and {len(report.value_effects) - EFFECTS_MAX} more")
+        lines.append("")
+
     if show_shifts:
         lines.append("Shifted references:")
         lines += [f"  {_structure_line(x)}" for x in report.structure] or ["  No row or column shifts detected"]
@@ -115,14 +139,14 @@ def generate_console(report: DiffReport, show_formulas: bool = False, show_shift
         for c in report.changes[:CONSOLE_MAX]:
             where = f"{c.sheet}!{c.cell}"
             if c.type == "changed":
-                line = f"  {where}: {c.old_value!r} -> {c.new_value!r}"
+                line = f"  {where}: {_old(c)!r} -> {_new(c)!r}"
                 if c.old_formula or c.new_formula:
                     line += f"  (formula: {c.old_formula} -> {c.new_formula})"
                 lines.append(line)
             elif c.type == "added":
-                lines.append(f"  {where}: + {c.new_value!r}")
+                lines.append(f"  {where}: + {_new(c)!r}")
             elif c.type == "removed":
-                lines.append(f"  {where}: - {c.old_value!r}")
+                lines.append(f"  {where}: - {_old(c)!r}")
             elif c.type == "format_changed":
                 lines.append(f"  {where}: format {c.old_format} -> {c.new_format}")
         if len(report.changes) > CONSOLE_MAX:
@@ -178,19 +202,27 @@ def generate_markdown(report: DiffReport) -> str:
     if report.warnings:
         lines += ["## Notes", ""] + [f"- {w}" for w in report.warnings] + [""]
 
+    if report.value_effects:
+        lines += [f"## {_effects_title(report)}", "", "| Cell | Old Value | New Value |", "|---|---|---|"]
+        for e in report.value_effects[:EFFECTS_MAX]:
+            lines.append(f"| {e.sheet}!{e.cell} | {_escape_md(_shown(e.old_value))} | {_escape_md(_shown(e.new_value))} |")
+        if len(report.value_effects) > EFFECTS_MAX:
+            lines.append(f"| ... | {len(report.value_effects) - EFFECTS_MAX} more | |")
+        lines.append("")
+
     if report.changes:
         lines += ["## Changes", ""]
         for sheet, changes in _by_sheet(report).items():
             lines += [f"### {sheet}", "", "| Cell | Change | Old Value | New Value |", "|---|---|---|---|"]
             for c in changes[:MARKDOWN_MAX_PER_SHEET]:
                 if c.type == "changed":
-                    lines.append(f"| {c.cell} | Changed | {_escape_md(_shown(c.old_value))} | {_escape_md(_shown(c.new_value))} |")
+                    lines.append(f"| {c.cell} | Changed | {_escape_md(_shown(_old(c)))} | {_escape_md(_shown(_new(c)))} |")
                     if c.old_formula or c.new_formula:
                         lines.append(f"| | Formula | `{c.old_formula}` | `{c.new_formula}` |")
                 elif c.type == "added":
-                    lines.append(f"| {c.cell} | Added | | {_escape_md(_shown(c.new_value))} |")
+                    lines.append(f"| {c.cell} | Added | | {_escape_md(_shown(_new(c)))} |")
                 elif c.type == "removed":
-                    lines.append(f"| {c.cell} | Removed | {_escape_md(_shown(c.old_value))} | |")
+                    lines.append(f"| {c.cell} | Removed | {_escape_md(_shown(_old(c)))} | |")
                 elif c.type == "format_changed":
                     lines.append(f"| {c.cell} | Format | {c.old_format} | {c.new_format} |")
             if len(changes) > MARKDOWN_MAX_PER_SHEET:
@@ -266,6 +298,11 @@ def generate_html(report: DiffReport) -> str:
         h.append("<h2>Structure</h2><ul>" + "".join(f"<li>{e(_structure_line(x))}</li>" for x in report.structure) + "</ul>")
     if report.warnings:
         h.append("<h2>Notes</h2><ul>" + "".join(f"<li>{e(w)}</li>" for w in report.warnings) + "</ul>")
+    if report.value_effects:
+        h.append(f"<h2>{e(_effects_title(report))}</h2><table><tr><th>Cell</th><th>Old Value</th><th>New Value</th></tr>")
+        for fx in report.value_effects[:EFFECTS_MAX]:
+            h.append(f"<tr class='changed'><td>{e(fx.sheet)}!{e(fx.cell)}</td><td>{e(_shown(fx.old_value))}</td><td>{e(_shown(fx.new_value))}</td></tr>")
+        h.append("</table>")
 
     if report.changes:
         h.append("<h2>Changes</h2>")
@@ -275,13 +312,13 @@ def generate_html(report: DiffReport) -> str:
             for c in changes[:HTML_MAX_PER_SHEET]:
                 cell = e(c.cell)
                 if c.type == "changed":
-                    h.append(f"<tr class='changed'><td>{cell}</td><td>Changed</td><td>{e(_shown(c.old_value))}</td><td>{e(_shown(c.new_value))}</td></tr>")
+                    h.append(f"<tr class='changed'><td>{cell}</td><td>Changed</td><td>{e(_shown(_old(c)))}</td><td>{e(_shown(_new(c)))}</td></tr>")
                     if c.old_formula or c.new_formula:
                         h.append(f"<tr class='changed'><td></td><td>Formula</td><td><code>{e(_shown(c.old_formula))}</code></td><td><code>{e(_shown(c.new_formula))}</code></td></tr>")
                 elif c.type == "added":
-                    h.append(f"<tr class='added'><td>{cell}</td><td>Added</td><td></td><td>{e(_shown(c.new_value))}</td></tr>")
+                    h.append(f"<tr class='added'><td>{cell}</td><td>Added</td><td></td><td>{e(_shown(_new(c)))}</td></tr>")
                 elif c.type == "removed":
-                    h.append(f"<tr class='removed'><td>{cell}</td><td>Removed</td><td>{e(_shown(c.old_value))}</td><td></td></tr>")
+                    h.append(f"<tr class='removed'><td>{cell}</td><td>Removed</td><td>{e(_shown(_old(c)))}</td><td></td></tr>")
                 elif c.type == "format_changed":
                     h.append(f"<tr class='format'><td>{cell}</td><td>Format</td><td>{e(_shown(c.old_format))}</td><td>{e(_shown(c.new_format))}</td></tr>")
             h.append("</table>")
@@ -342,11 +379,11 @@ def generate_pdf(report: DiffReport, output_path: str) -> None:
             data = [["Cell", "Change", "Old Value", "New Value"]]
             for c in changes[:PDF_MAX_PER_SHEET]:
                 if c.type == "changed":
-                    data.append([c.cell, "Changed", _shown(c.old_value)[:30], _shown(c.new_value)[:30]])
+                    data.append([c.cell, "Changed", _shown(_old(c))[:30], _shown(_new(c))[:30]])
                 elif c.type == "added":
-                    data.append([c.cell, "Added", "", _shown(c.new_value)[:30]])
+                    data.append([c.cell, "Added", "", _shown(_new(c))[:30]])
                 elif c.type == "removed":
-                    data.append([c.cell, "Removed", _shown(c.old_value)[:30], ""])
+                    data.append([c.cell, "Removed", _shown(_old(c))[:30], ""])
                 elif c.type == "format_changed":
                     data.append([c.cell, "Format", _shown(c.old_format), _shown(c.new_format)])
             tbl = Table(data, colWidths=[0.8 * inch, 0.8 * inch, 2 * inch, 2 * inch])

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -20,6 +21,19 @@ class CellChange:
     new_formula: str | None = None
     old_format: str | None = None
     new_format: str | None = None
+    old_cached: Any = None  # value Excel last saved for the old formula cell (None: constant or never calculated)
+    new_cached: Any = None
+
+
+@dataclass
+class ValueEffect:
+    """A formula cell whose formula did not change but whose saved value did: it moved because
+    something upstream changed."""
+    sheet: str
+    cell_ref: str
+    formula: str
+    old_value: Any = None
+    new_value: Any = None
 
 
 @dataclass
@@ -33,6 +47,7 @@ class DiffResult:
     sheets_unchanged: list[str] = field(default_factory=list)
     sheets_renamed: list[tuple[str, str]] = field(default_factory=list)  # (old_name, new_name), matched heuristically by content
     cell_changes: list[CellChange] = field(default_factory=list)
+    value_effects: list[ValueEffect] = field(default_factory=list)
     shifted: ShiftResult | None = None
     named_ranges_added: list[str] = field(default_factory=list)
     named_ranges_removed: list[str] = field(default_factory=list)
@@ -59,11 +74,8 @@ class DiffResult:
         return "\n".join(parts)
 
 
-def _cell_value_key(cell: Cell | None) -> tuple:
-    """Create a comparable key for a cell's value."""
-    if cell is None:
-        return (None,)
-    val = cell.value
+def _value_key(val: Any) -> tuple:
+    """Comparable key for a value (1 == 1.0, but True != 1 and "1" != 1)."""
     if isinstance(val, str):
         return ("str", val)
     if isinstance(val, bool):
@@ -71,6 +83,20 @@ def _cell_value_key(cell: Cell | None) -> tuple:
     if isinstance(val, (int, float)):
         return ("num", val)
     return ("other", str(val))
+
+
+def _cell_value_key(cell: Cell | None) -> tuple:
+    """Create a comparable key for a cell's value."""
+    if cell is None:
+        return (None,)
+    return _value_key(cell.value)
+
+
+def _saved_values_equal(a: Any, b: Any) -> bool:
+    """Compare two saved results; tiny floating-point noise is not a change."""
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
+        return math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-12)
+    return _value_key(a) == _value_key(b)
 
 
 def _sheet_similarity(sheet_a: Sheet, sheet_b: Sheet) -> float:
@@ -119,6 +145,7 @@ def _diff_sheet(result: DiffResult, label: str, sheet_a: Sheet, sheet_b: Sheet) 
             old_value=cell.value,
             old_formula=cell.formula,
             old_format=cell.number_format,
+            old_cached=cell.cached_value,
         ))
         result.cells_removed += 1
 
@@ -131,6 +158,7 @@ def _diff_sheet(result: DiffResult, label: str, sheet_a: Sheet, sheet_b: Sheet) 
             new_value=cell.value,
             new_formula=cell.formula,
             new_format=cell.number_format,
+            new_cached=cell.cached_value,
         ))
         result.cells_added += 1
 
@@ -153,6 +181,8 @@ def _diff_sheet(result: DiffResult, label: str, sheet_a: Sheet, sheet_b: Sheet) 
                 new_formula=cell_b.formula,
                 old_format=cell_a.number_format,
                 new_format=cell_b.number_format,
+                old_cached=cell_a.cached_value,
+                new_cached=cell_b.cached_value,
             ))
             result.cells_changed += 1
         elif format_changed:
@@ -164,8 +194,18 @@ def _diff_sheet(result: DiffResult, label: str, sheet_a: Sheet, sheet_b: Sheet) 
                 new_value=cell_b.value,
                 old_format=cell_a.number_format,
                 new_format=cell_b.number_format,
+                old_cached=cell_a.cached_value,
+                new_cached=cell_b.cached_value,
             ))
             result.cells_format_changed += 1
+
+        # Same formula, different saved value: it moved because something upstream changed.
+        if (not value_changed and not formula_changed and cell_a.formula
+                and cell_a.cached_value is not None and cell_b.cached_value is not None
+                and not _saved_values_equal(cell_a.cached_value, cell_b.cached_value)):
+            result.value_effects.append(ValueEffect(
+                sheet=label, cell_ref=ref, formula=cell_b.formula,
+                old_value=cell_a.cached_value, new_value=cell_b.cached_value))
 
 
 def diff_models(model_a: Model, model_b: Model) -> DiffResult:
@@ -217,6 +257,7 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
 
     # Deterministic order: sheet order, then row, then column (numeric, so B10 comes after B2).
     sheet_order = {name: i for i, name in enumerate(model_b.sheets)}
+    result.value_effects.sort(key=lambda e: (sheet_order.get(e.sheet, len(sheet_order)), *ref_to_row_col(e.cell_ref)))
     result.cell_changes.sort(key=lambda c: (sheet_order.get(c.sheet, len(sheet_order)), *ref_to_row_col(c.cell_ref)))
 
     # A sheet that was added, removed or renamed is itself a change: never report "0 changes" for it.

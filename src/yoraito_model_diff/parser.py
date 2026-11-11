@@ -6,11 +6,13 @@ import csv
 import hashlib
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import openpyxl
 from defusedxml.common import DefusedXmlException
+from openpyxl.utils import get_column_letter
 
 from yoraito_model_diff.errors import (
     CorruptWorkbook,
@@ -50,7 +52,7 @@ class Cell:
     value: Any
     formula: str | None = None
     number_format: str | None = None
-    is_merged: bool = False
+    cached_value: Any = None  # the value Excel last saved for a formula cell (None if never calculated)
 
 
 @dataclass
@@ -67,6 +69,8 @@ class Sheet:
     cells: dict[str, Cell] = field(default_factory=dict)
     dimensions: tuple[int, int] = (0, 0)
     hidden: bool = False
+    formula_cells: int = 0
+    formulas_with_values: int = 0  # formula cells that carry a saved value
 
 
 @dataclass
@@ -75,6 +79,17 @@ class Model:
     file_hash: str
     sheets: dict[str, Sheet] = field(default_factory=dict)
     named_ranges: dict[str, NamedRange] = field(default_factory=dict)
+    formula_cells: int = 0
+    formula_cells_with_values: int = 0
+
+    @property
+    def saved_values_status(self) -> str:
+        """'not_needed' (no formulas), 'complete', 'partial' or 'missing' (never calculated in Excel)."""
+        if self.formula_cells == 0:
+            return "not_needed"
+        if self.formula_cells_with_values == 0:
+            return "missing"
+        return "complete" if self.formula_cells_with_values >= self.formula_cells else "partial"
 
 
 def _file_hash(path: Path) -> str:
@@ -96,20 +111,130 @@ def _caused_by_forbidden_xml(error: BaseException) -> bool:
     return False
 
 
+@lru_cache(maxsize=None)
+def _col_letter(index: int) -> str:
+    return get_column_letter(index)
+
+
+def _formula_text(value: Any) -> str:
+    """Formula text with a leading '=' (openpyxl returns objects for array / data-table formulas)."""
+    text = value if isinstance(value, str) else (getattr(value, "text", None) or str(value))
+    return text if text.startswith("=") else "=" + text
+
+
+def _read_names(wb, model: Model) -> None:
+    """Defined names: workbook scope here, sheet scope per sheet in ``_read_sheet``."""
+    for name, defined_name in wb.defined_names.items():
+        try:
+            ref = defined_name.attr_text.replace("$", "")
+            scope = "workbook"
+            local_id = getattr(defined_name, "localSheetId", None)
+            if local_id is not None and local_id < len(wb.sheetnames):
+                scope = wb.sheetnames[local_id]
+            model.named_ranges[name] = NamedRange(name=name, ref=ref, scope=scope)
+        except Exception:
+            pass  # unresolvable names (e.g. #REF!) are skipped
+
+
+def _read_sheet(ws, model: Model, counter: CellCounter, deadline: Deadline) -> Sheet:
+    """Stream one worksheet (formulas as written) into a Sheet."""
+    sheet = Sheet(name=ws.title, hidden=ws.sheet_state != "visible")
+    max_row = max_col = 0
+    # Read-only mode trusts the sheet's declared <dimension>; a wrong one (some tools write it badly)
+    # would silently drop cells. Ask openpyxl to scan the real extent instead.
+    ws.reset_dimensions()
+    for row in ws.iter_rows():
+        for cell in row:
+            value = cell.value
+            if value is None:
+                continue
+            counter.add()
+            if counter.count % CHECK_EVERY_CELLS == 0:
+                deadline.check()
+            ref = f"{_col_letter(cell.column)}{cell.row}"
+            formula = None
+            if cell.data_type == "f":
+                formula = _formula_text(value)
+                value = formula
+                sheet.formula_cells += 1
+            sheet.cells[ref] = Cell(
+                sheet=ws.title,
+                ref=ref,
+                value=value,
+                formula=formula,
+                number_format=cell.number_format if cell.number_format != "General" else None,
+            )
+            max_row = max(max_row, cell.row)
+            max_col = max(max_col, cell.column)
+    sheet.dimensions = (max_row, max_col)
+
+    # Sheet-scoped defined names. Stored as "Sheet!Name" so they cannot collide with workbook names.
+    for local_name, local_dn in ws.defined_names.items():
+        try:
+            model.named_ranges[f"{ws.title}!{local_name}"] = NamedRange(
+                name=local_name, ref=local_dn.attr_text.replace("$", ""), scope=ws.title)
+        except Exception:
+            pass
+    return sheet
+
+
+def _read_saved_values(ws, sheet: Sheet, model: Model, deadline: Deadline) -> None:
+    """Second pass (data_only=True): attach Excel's saved result to every formula cell."""
+    seen = 0
+    ws.reset_dimensions()
+    for row in ws.iter_rows():
+        for cell in row:
+            value = cell.value
+            if value is None:
+                continue
+            seen += 1
+            if seen % CHECK_EVERY_CELLS == 0:
+                deadline.check()
+            target = sheet.cells.get(f"{_col_letter(cell.column)}{cell.row}")
+            if target is not None and target.formula:
+                target.cached_value = value
+                sheet.formulas_with_values += 1
+                model.formula_cells_with_values += 1
+
+
 def parse_excel(path: Path, limits: Limits | None = None) -> Model:
     """Parse an Excel file (.xlsx) into a Model.
 
-    Enforces the shared resource limits (see ``limits.py``): zip/dimension pre-flight,
-    a cell-count cap and a cooperative wall-clock deadline. Raises ``ModelDiffError``
+    Streams the workbook twice in read-only mode: once for what is written in each cell
+    (constants and formulas) and, only if there are formulas, once for the values Excel last
+    saved for them. Files that were never calculated in Excel have no saved values; the model
+    records that (``saved_values_status``) instead of guessing.
+
+    Enforces the shared resource limits (see ``limits.py``): zip/dimension pre-flight, a cell
+    cap and a wall-clock deadline that is now checked while streaming. Raises ``ModelDiffError``
     subclasses with user-safe messages; technical detail goes to the log.
     """
     limits = limits or Limits.from_env()
     preflight_file(path, limits)
     deadline = Deadline(limits.parse_timeout_s)
     counter = CellCounter(limits.max_cells)
+    model = Model(file_path=str(path), file_hash=_file_hash(path))
 
     try:
-        wb = openpyxl.load_workbook(path, data_only=False)
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=False)
+        try:
+            _read_names(wb, model)
+            for ws in wb.worksheets:
+                model.sheets[ws.title] = _read_sheet(ws, model, counter, deadline)
+                deadline.check()  # also bounds a workbook made of many tiny sheets
+        finally:
+            wb.close()
+        model.formula_cells = sum(sheet.formula_cells for sheet in model.sheets.values())
+
+        if model.formula_cells:
+            wb_values = openpyxl.load_workbook(path, read_only=True, data_only=True)
+            try:
+                for ws in wb_values.worksheets:
+                    sheet = model.sheets.get(ws.title)
+                    if sheet is not None and sheet.formula_cells:
+                        _read_saved_values(ws, sheet, model, deadline)
+            finally:
+                wb_values.close()
     except ModelDiffError:
         raise
     except Exception as e:
@@ -118,69 +243,6 @@ def parse_excel(path: Path, limits: Limits | None = None) -> Model:
             raise CorruptWorkbook("The workbook contains XML constructs that are not allowed and was refused.")
         log.warning("workbook_load_failed", exc_info=True)
         raise CorruptWorkbook("The workbook could not be read. The file may be damaged or not a real .xlsx.")
-    deadline.check()
-    model = Model(file_path=str(path), file_hash=_file_hash(path))
-
-    # Extract named ranges
-    for name, defined_name in (wb.defined_names.items() if hasattr(wb.defined_names, 'items') else []):
-        try:
-            attr_text = defined_name.attr_text
-            # Resolve to cell reference
-            # attr_text is like "Sheet1!$A$1" or "Sheet1!$A$1:$B$10"
-            ref = attr_text.replace("$", "")
-            scope = "workbook"
-            if hasattr(defined_name, 'localSheetId') and defined_name.localSheetId is not None:
-                # Sheet-scoped named range
-                if defined_name.localSheetId < len(wb.sheetnames):
-                    scope = wb.sheetnames[defined_name.localSheetId]
-            model.named_ranges[name] = NamedRange(name=name, ref=ref, scope=scope)
-        except Exception:
-            # Skip unresolvable named ranges (e.g., #REF!)
-            pass
-
-    for ws in wb.worksheets:
-        sheet = Sheet(
-            name=ws.title,
-            dimensions=(ws.max_row or 0, ws.max_column or 0),
-            hidden=ws.sheet_state != "visible",
-        )
-
-        merged_ranges = set()
-        for merged_range in ws.merged_cells.ranges:
-            for row in range(merged_range.min_row, merged_range.max_row + 1):
-                for col in range(merged_range.min_col, merged_range.max_col + 1):
-                    from openpyxl.utils import get_column_letter
-                    merged_ranges.add(f"{get_column_letter(col)}{row}")
-
-        for row in ws.iter_rows():
-            for cell in row:
-                if cell.value is None:
-                    continue
-                counter.add()
-                if counter.count % CHECK_EVERY_CELLS == 0:
-                    deadline.check()
-                from openpyxl.utils import get_column_letter
-                ref = f"{get_column_letter(cell.column)}{cell.row}"
-                sheet.cells[ref] = Cell(
-                    sheet=ws.title,
-                    ref=ref,
-                    value=cell.value,
-                    formula=cell.value if isinstance(cell.value, str) and cell.value.startswith("=") else None,
-                    number_format=cell.number_format if cell.number_format != "General" else None,
-                    is_merged=ref in merged_ranges,
-                )
-
-        model.sheets[ws.title] = sheet
-
-        # Sheet-scoped defined names (workbook-scoped ones were read above).
-        # Stored as "Sheet!Name" so they cannot collide with workbook-level names.
-        for local_name, local_dn in ws.defined_names.items():
-            try:
-                model.named_ranges[f"{ws.title}!{local_name}"] = NamedRange(
-                    name=local_name, ref=local_dn.attr_text.replace("$", ""), scope=ws.title)
-            except Exception:
-                pass
-
     return model
 
 

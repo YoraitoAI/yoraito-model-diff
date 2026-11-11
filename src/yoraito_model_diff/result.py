@@ -25,6 +25,7 @@ from yoraito_model_diff.schema import (
     RenamedSheet,
     SheetsSection,
     StructuralChange,
+    ValueEffect,
     Summary,
 )
 
@@ -48,7 +49,32 @@ def _file_info(model: Model, name: str | None) -> FileInfo:
         kind=kind,
         sheets=len(model.sheets),
         cells=sum(len(sheet.cells) for sheet in model.sheets.values()),
+        formula_cells=model.formula_cells,
+        formula_cells_with_values=model.formula_cells_with_values,
+        saved_values=model.saved_values_status,
     )
+
+
+def _value_warnings(a: FileInfo, b: FileInfo) -> list[str]:
+    """Plain-language notices when saved values are missing, so nobody trusts a silent gap."""
+    notes = []
+    for label, info in (("A", a), ("B", b)):
+        if info.saved_values == "missing":
+            notes.append(
+                f"File {label} ({info.name}) has {info.formula_cells} formulas but no saved values: it was never "
+                "calculated in Excel, or it was saved by a tool that does not store results. Values, and cells whose "
+                "value moved because of an upstream change, cannot be compared for it. Open it in Excel, save it, "
+                "and compare again.")
+        elif info.saved_values == "partial":
+            notes.append(
+                f"File {label} ({info.name}) has saved values for only {info.formula_cells_with_values} of "
+                f"{info.formula_cells} formulas, so some value changes may be missing.")
+    return notes
+
+
+def _shown(formula, value, cached):
+    """What the cell shows: the saved result for a formula cell, otherwise the constant."""
+    return _scalar(cached if formula else value)
 
 
 def build_diff_report(
@@ -70,8 +96,8 @@ def build_diff_report(
             row=row,
             col=col,
             type=c.change_type,
-            old_value=_scalar(c.old_value),
-            new_value=_scalar(c.new_value),
+            old_value=_shown(c.old_formula, c.old_value, c.old_cached),
+            new_value=_shown(c.new_formula, c.new_value, c.new_cached),
             old_formula=c.old_formula,
             new_formula=c.new_formula,
             old_format=c.old_format,
@@ -100,15 +126,23 @@ def build_diff_report(
                 impact_chain=r.impact_chain,
             ))
 
+    effects = []
+    for e in diff.value_effects:
+        row, col = ref_to_row_col(e.cell_ref)
+        effects.append(ValueEffect(sheet=e.sheet, cell=e.cell_ref, row=row, col=col, formula=e.formula,
+                                   old_value=_scalar(e.old_value), new_value=_scalar(e.new_value)))
+
+    file_a, file_b = _file_info(model_a, name_a), _file_info(model_b, name_b)
     return DiffReport(
         engine_version=__version__,
-        files=Files(a=_file_info(model_a, name_a), b=_file_info(model_b, name_b)),
+        files=Files(a=file_a, b=file_b),
         summary=Summary(
             total_changes=diff.total_changes,
             cells_changed=diff.cells_changed,
             cells_added=diff.cells_added,
             cells_removed=diff.cells_removed,
             cells_format_changed=diff.cells_format_changed,
+            value_effects=len(effects),
             sheets_added=len(diff.sheets_added),
             sheets_removed=len(diff.sheets_removed),
             sheets_renamed=len(diff.sheets_renamed),
@@ -126,7 +160,9 @@ def build_diff_report(
         ),
         changes=changes,
         structure=structure,
+        value_effects=effects,
         impact=impact,
+        warnings=_value_warnings(file_a, file_b),
     )
 
 
