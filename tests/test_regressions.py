@@ -136,9 +136,9 @@ def test_failed_request_also_cleans_temp(tmp_path, monkeypatch):
 
 
 def test_index_page_decodes_as_utf8():
-    """The em dash in the subtitle used to render as 'â€"' (Windows default encoding)."""
+    """The served page must decode cleanly (the legacy page used to render 'â€"' on Windows)."""
     r = client.get("/")
-    assert "—" in r.text
+    assert "model-diff" in r.text  # the React build (or the legacy page, also fine)
     assert "â€" not in r.text
 
 

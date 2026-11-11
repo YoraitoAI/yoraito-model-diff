@@ -11,3 +11,4 @@ node_modules/
 .DS_Store
 *.duckdb
 .env
+!src/yoraito_model_diff/web/static/dist/

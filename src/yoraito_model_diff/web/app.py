@@ -27,6 +27,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from typing import Literal
 from starlette.background import BackgroundTask
 
 from yoraito_model_diff.errors import (
@@ -43,6 +45,7 @@ from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.report import generate_markdown, generate_html, generate_json
 from yoraito_model_diff.gsheets import parse_google_sheet_from_env
 from yoraito_model_diff.result import compare_models, compare_paths
+from yoraito_model_diff.review import ReviewStore
 from yoraito_model_diff.schema import DiffReport
 
 DEFAULT_PORT = 17842
@@ -104,6 +107,8 @@ async def reject_foreign_origin_writes(request: Request, call_next):
 static_dir = Path(__file__).parent / "static"
 if static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(static_dir), html=True), name="static")
+if (static_dir / "dist" / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(static_dir / "dist" / "assets")), name="assets")
 
 
 # ---------------------------------------------------------------------------
@@ -160,7 +165,10 @@ def _compare_uploads(file_a: UploadFile, file_b: UploadFile, workdir: Path, with
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    """Serve the main page."""
+    """Serve the main page: the built React app when present, else the legacy page."""
+    dist_index = static_dir / "dist" / "index.html"
+    if dist_index.exists():
+        return HTMLResponse(content=dist_index.read_text(encoding="utf-8"))
     index_path = static_dir / "index.html"
     if index_path.exists():
         return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
@@ -249,6 +257,103 @@ def llm_status():
 def health():
     """Health check endpoint."""
     return {"status": "ok", "port": int(os.environ.get("YORAITO_PORT", DEFAULT_PORT))}
+
+
+# ---------------------------------------------------------------------------
+# Review workflow (Phase 7): start a review from two uploads, decide, sign off.
+# Reviews live in a local DuckDB (YORAITO_REVIEW_DB, default reviews.db) and the
+# review id is the handle the UI works with; no additional session state is kept.
+# ---------------------------------------------------------------------------
+
+class DecisionBody(BaseModel):
+    target: str
+    choice: Literal["approved", "rejected", "needs_info", "skipped"]
+    comment: str = ""
+    reviewer: str = "user"
+
+
+class SignBody(BaseModel):
+    reviewer: str = "user"
+
+
+def _review_store() -> ReviewStore:
+    return ReviewStore(os.environ.get("YORAITO_REVIEW_DB", "reviews.db"))
+
+
+@app.post("/api/review/start")
+def api_review_start(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
+    """Diff two uploads and open a review for the result."""
+    with _workdir() as workdir:
+        report = _compare_uploads(file_a, file_b, workdir)
+        store = _review_store()
+        try:
+            review_id = store.start_review(report)
+        finally:
+            store.close()
+        return JSONResponse(content={"review_id": review_id, "report": report.model_dump(mode="json")})
+
+
+@app.get("/api/review/list")
+def api_review_list():
+    store = _review_store()
+    try:
+        return JSONResponse(content={"reviews": store.list_reviews()})
+    finally:
+        store.close()
+
+
+@app.get("/api/review/{review_id}")
+def api_review_get(review_id: str):
+    store = _review_store()
+    try:
+        report, status = store.get_review(review_id)
+        return JSONResponse(content={"status": status, "report": report.model_dump(mode="json")})
+    finally:
+        store.close()
+
+
+@app.post("/api/review/{review_id}/decide")
+def api_review_decide(review_id: str, body: DecisionBody):
+    store = _review_store()
+    try:
+        store.decide(review_id, body.target, body.choice, body.comment, body.reviewer)
+        report, status = store.get_review(review_id)
+        return JSONResponse(content={"status": status, "report": report.model_dump(mode="json")})
+    finally:
+        store.close()
+
+
+@app.post("/api/review/{review_id}/sign")
+def api_review_sign(review_id: str, body: SignBody):
+    store = _review_store()
+    try:
+        signature = store.sign_off(review_id, body.reviewer)
+        report, status = store.get_review(review_id)
+        return JSONResponse(content={"status": status, "signature": signature,
+                                     "report": report.model_dump(mode="json")})
+    finally:
+        store.close()
+
+
+@app.get("/api/review/{review_id}/verify")
+def api_review_verify(review_id: str):
+    store = _review_store()
+    try:
+        return JSONResponse(content={"ok": store.verify(review_id)})
+    finally:
+        store.close()
+
+
+@app.get("/api/review/{review_id}/export")
+def api_review_export(review_id: str):
+    store = _review_store()
+    try:
+        package = store.export_package(review_id, Path(tempfile.mkdtemp(prefix="yoraito-")) / "review.json")
+        return FileResponse(str(package), media_type="application/json",
+                            filename=f"review-{review_id}.json",
+                            background=BackgroundTask(package.unlink, True))
+    finally:
+        store.close()
 
 
 def main():

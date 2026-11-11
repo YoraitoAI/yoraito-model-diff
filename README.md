@@ -12,6 +12,7 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 - **Classify, group, rank** — Every change says why it changed and how much it matters (impact-based severity); related changes are grouped per row and ranked high-first for review
 - **Sanity checks** — Flags `#REF!` formulas, formulas reading blank newly-inserted lines, and formula edits that did not move the value
 - **Review workflow with sign-off** — Mark each change (or row group) approved/rejected, sign off with a tamper-evident HMAC signature, export/import the review as a JSON package (`yoraito-model-diff review …`)
+- **New web UI** — React app (start → review → sign-off) served locally at `http://localhost:17842`; rebuild it with `npm run build` in `webui/` (a prebuilt copy is included)
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
 - **AI summaries** — LLM explains changes in plain English (optional)

@@ -24,7 +24,8 @@ Factual snapshot of the repository for engineers and AI assistants joining the p
 | Named ranges | Works for defined names (workbook and, on this branch, sheet scope) | `tests/test_parser.py`, `test_regressions.py` |
 | Row/column insertion detection | **Phase 4: real alignment** — inserts/deletes/moves detected as structural events that drive the cell diff; formulas compared in relative R1C1 form so a moved formula is not a "change" | §4.7 |
 | Classify / group / rank / check | **Phase 5: done** — every change carries a `reason` and impact-based `severity`; `groups` (rows with several edits, single edits, structural events) ranked high-first; checks flag `#REF!` formulas, formulas reading blank new lines, and formula edits that did not move the value | §4.8 |
-| Review workflow + signed reports | **Phase 6: done** — decisions per change/group in a local DuckDB, HMAC-SHA256 sign-off and verify (tamper evidence), JSON review packages for export/import; CLI `review …` commands | §4.9 |
+  | Review workflow + signed reports | **Phase 6: done** — decisions per change/group in a local DuckDB, HMAC-SHA256 sign-off and verify (tamper evidence), JSON review packages for export/import; CLI `review …` commands | §4.9 |
+  | New web UI (React, from designs) | **Phase 7: done** — `webui/` React+TS+Vite build served from `web/static/dist` (committed; `npm run build` to rebuild); review screens per `docs/design/*.png`; review API endpoints; TanStack/Radix deliberately not adopted | §8.1 |
 | PDF export | Report tests pass with `reportlab` 5.1 in a clean env (PDF *content* not inspected); returns a clear `feature_unavailable` error if `reportlab` is missing | `report.generate_pdf` |
 | MCP server (7 tools) | **Works (verified, Phase 1)**: clean env with `mcp` 2.3.0, all 7 MCP tests pass; import path `mcp.server.mcpserver.MCPServer` is correct for `mcp` 2.x only (the bound was `>=1.0`, now `>=2.0`) | §8 |
 | Google Sheets diff | Public path: CSV parsing unit-tested only, **network path not exercised**; authenticated path needs undeclared-by-default `gspread` | §8 |
@@ -48,7 +49,9 @@ Factual snapshot of the repository for engineers and AI assistants joining the p
 
 **Phase 5:** every change carries `reason` and impact-based `severity`; `groups` (rows with several edits, single edits, structural events) ranked high-first; three checks (`ref_lost`, `ref_to_blank`, `value_unmoved`) reported per sheet; `summary.high_impact` and `summary.checks_failed`; `DiffResult.alignments` kept on the result.
 
-**Phase 6 (this phase):** review workflow (`review.py`, §4.9) — a local DuckDB store keeps the exact result object plus per-change decisions (deciding a group covers its members); sign-off writes an HMAC-SHA256 over report + decisions (tamper evidence, key kept locally or in the exported package); `verify` detects any later alteration; JSON packages move a review between stores; `DiffReport.review` is merged in from the store (null on fresh diffs). CLI `review start|list|show|decide|sign|verify|export|import`. 264 tests pass.
+**Phase 6:** review workflow (`review.py`, §4.9) — a local DuckDB store keeps the exact result object plus per-change decisions (deciding a group covers its members); sign-off writes an HMAC-SHA256 over report + decisions (tamper evidence, key kept locally or in the exported package); `verify` detects any later alteration; JSON packages move a review between stores; `DiffReport.review` is merged in from the store (null on fresh diffs). CLI `review start|list|show|decide|sign|verify|export|import`. 264 tests pass.
+
+**Phase 7 (this phase):** React + TypeScript + Vite UI in `webui/` (three screens from `docs/design/*.png`: start / review / sign-off), built output committed at `web/static/dist/` and served by `/` (legacy page as fallback; `/assets` mounted). New review endpoints over the Phase 6 store (`/api/review/start|list|{id}|{id}/decide|{id}/sign|{id}/verify|{id}/export`); the review id is the handle, no session state. TanStack/Radix deliberately not adopted (lists and cards only). 270 tests pass.
 
 **Changes on `fix/security-installer-impact-ai-config` vs `main`** (so older notes/screenshots make sense): path-traversal fix, localhost-only host/origin checks, temp-dir cleanup, upload cap, XSS escaping, UTF-8 I/O; renamed-sheet detection and sheet changes counted in `total_changes`; range-aware impact analysis and tokenizer-based formula parsing; single AI config with installed-model detection; per-file version DB with transactional saves; `.xls` clear error; sheet-scoped named ranges; installer/entry-script/extras fixes; 26 regression tests (23 fail on `main`).
 
@@ -383,9 +386,16 @@ There is no JSON schema file or versioned contract.
 
 | Route | Purpose |
 |---|---|
-| `GET /` | serves `static/index.html` (UTF-8) |
-| `GET /static/*` | static assets |
-| `POST /api/diff` | multipart `file_a`, `file_b` → payload A |
+| `GET /` | serves the React build (`static/dist/index.html`, Phase 7) or `static/index.html` (legacy) |
+| `GET /assets/*`, `GET /static/*` | built Vite assets; legacy static assets |
+| `POST /api/diff` | multipart `file_a`, `file_b` → result JSON |
+| `POST /api/review/start` | multipart `file_a`, `file_b` → `{"review_id", "report"}` (Phase 7) |
+| `GET /api/review/list` | reviews in the store (`YORAITO_REVIEW_DB`, default `reviews.db`) |
+| `GET /api/review/{id}` | `{"status", "report"}` with `report.review` merged in |
+| `POST /api/review/{id}/decide` | body `{target, choice, comment, reviewer}` → `{"status", "report"}` |
+| `POST /api/review/{id}/sign` | body `{reviewer}` → `{"status", "signature", "report"}` |
+| `GET /api/review/{id}/verify` | `{"ok": bool}` |
+| `GET /api/review/{id}/export` | the review package as a JSON download |
 | `POST /api/ai-summary` | same inputs → `{"summary": "..."}` |
 | `POST /api/impact` | `file_b`, form `sheet`, `cell` → impact JSON (**not called by the UI**) |
 | `POST /api/export/{markdown\|html\|json\|console\|pdf}` | `{"content","format"}`, or a PDF file |
@@ -496,6 +506,7 @@ Seven tools: `modeldiff_compare(file_a,file_b)`, `modeldiff_summary(file_a,file_
 | `test_version.py` | 7 | save/list/diff/rollback/branch |
 | `test_classify.py` | 15 | Phase 5: reasons, severities, groups ranked high-first, checks run and reported |
 | `test_review.py` | 10 | Phase 6: start/decide/sign/verify, group decisions, tamper detection, package round trip, CLI loop |
+| `test_web_review.py` | 6 | Phase 7: review endpoints over HTTP (start/decide/sign/verify/export, error paths, React index served) |
 | `test_web.py` | 7 | health, index, diff, export, impact |
 | `test_gsheets.py` | 6 | ID extraction, CSV parsing only |
 | `test_foundation.py` | 4 | import, CLI help/missing files |

@@ -14,7 +14,7 @@ must pass after every commit.
 | 4 | Inserted rows and columns | **Done** (`align.py` replaces `shifted.py`; 239 tests pass; benchmark 20k×20 correct) |
 | 5 | Classify, group, rank, check | **Done** (`reason`/`severity` on every change, `groups` ranked, 3 sanity checks; 254 tests pass) |
 | 6 | Review workflow + reports | **Done** (`review.py`: decisions per change, HMAC sign-off, JSON packages; 264 tests pass) |
-| 7 | New web UI from the designs | todo |
+| 7 | New web UI from the designs | **Done** (React+TS+Vite in `webui/`, review API endpoints, committed build; 270 tests pass) |
 | 8 | AI hardening | todo |
 
 ## Decisions
@@ -70,4 +70,8 @@ the base install. Anything else needs a strong reason recorded below.
 - **Sign-off is tamper evidence, not a PKI signature.** HMAC-SHA256 over a canonical JSON payload (report + decisions + reviewer + time); the key is `YORAITO_SIGNING_KEY` or auto-generated and kept in the store. `verify` recomputes the HMAC and also checks the stored report matches the signed payload, so editing either fails. Packages carry the key so a signed review stays verifiable after export/import — the honest trade-off: any holder of the package can verify, and a holder of the key could have re-signed; the signature proves the review was not altered since sign-off.
 - **Review lives on the result.** `DiffReport.review` (optional `Review` object: id, status, decisions, signer, signature) is merged in from the store; a fresh diff has `review = null`, so the schema grows additively and `schema_version` stays 1.0.
 - **DB reserved words.** `at` is reserved in DuckDB; the decisions column is `decided_at`.
+- **Phase 7 UI build.** React + TypeScript + Vite in `webui/`, three screens matching `docs/design/1-start.png` / `2-review.png` / `3-signoff.png`. The production build is committed at `src/yoraito_model_diff/web/static/dist/` (a `!…dist/` negation re-includes it after the PyInstaller `dist/` ignore), so `pip install` serves the new UI without needing Node; rebuild with `npm run build` in `webui/`. `/` serves the build when present and falls back to the legacy page.
+- **TanStack / Radix not adopted (yet).** The review screens are plain lists and cards — no data grid, no virtualisation, no primitives worth a dependency; React + DOM is enough. Revisit when a screen holds thousands of rows client-side.
+- **Review endpoints, no session store.** `POST /api/review/start`, `GET /api/review/list`, `GET/decide/sign/verify/export` keyed by review id — the id is the handle; no server-side session state, no extra token (the Phase 1 localhost-only host/origin checks remain the security model; the UI is same-origin).
+- **Sign-off screen honesty.** Export from the browser offers the JSON review package (which carries the signature) — PDF/HTML export would need the original files re-uploaded, so it stays a CLI/library feature for now. The design's version-history sidebar is deferred: web reviews are keyed by file hashes, not a stable path, so the per-file version store has nothing to show.
 
