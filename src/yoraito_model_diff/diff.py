@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from yoraito_model_diff.parser import Model, Sheet, Cell
+from yoraito_model_diff.parser import Model, Sheet, Cell, ref_to_row_col
 from yoraito_model_diff.shifted import detect_shifts, ShiftResult, summarize_shifts
 
 
@@ -180,9 +180,10 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
     sheets_a = set(model_a.sheets.keys())
     sheets_b = set(model_b.sheets.keys())
 
-    removed = sorted(sheets_a - sheets_b)
-    added = sorted(sheets_b - sheets_a)
-    result.sheets_unchanged = sorted(sheets_a & sheets_b)
+    # Workbook order (not alphabetical): the order users see the tabs in.
+    removed = [n for n in model_a.sheets if n not in sheets_b]
+    added = [n for n in model_b.sheets if n not in sheets_a]
+    result.sheets_unchanged = [n for n in model_b.sheets if n in sheets_a]
     result.sheets_renamed = _match_renamed_sheets(model_a, model_b, removed, added)
     renamed_old = {o for o, _ in result.sheets_renamed}
     renamed_new = {n for _, n in result.sheets_renamed}
@@ -213,6 +214,10 @@ def diff_models(model_a: Model, model_b: Model) -> DiffResult:
 
     for old, new, label in pairs:
         _diff_sheet(result, label, model_a.sheets[old], model_b.sheets[new])
+
+    # Deterministic order: sheet order, then row, then column (numeric, so B10 comes after B2).
+    sheet_order = {name: i for i, name in enumerate(model_b.sheets)}
+    result.cell_changes.sort(key=lambda c: (sheet_order.get(c.sheet, len(sheet_order)), *ref_to_row_col(c.cell_ref)))
 
     # A sheet that was added, removed or renamed is itself a change: never report "0 changes" for it.
     sheet_level_changes = len(result.sheets_added) + len(result.sheets_removed) + len(result.sheets_renamed)

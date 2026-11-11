@@ -1,0 +1,589 @@
+{
+  "$defs": {
+    "Change": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Stable within one result: c1, c2, ... in sorted order.",
+          "title": "Id",
+          "type": "string"
+        },
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "cell": {
+          "description": "A1 address.",
+          "title": "Cell",
+          "type": "string"
+        },
+        "row": {
+          "title": "Row",
+          "type": "integer"
+        },
+        "col": {
+          "title": "Col",
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "added",
+            "removed",
+            "changed",
+            "format_changed"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "old_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Value"
+        },
+        "new_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Value"
+        },
+        "old_formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Formula"
+        },
+        "new_formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Formula"
+        },
+        "old_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Format"
+        },
+        "new_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Format"
+        }
+      },
+      "required": [
+        "id",
+        "sheet",
+        "cell",
+        "row",
+        "col",
+        "type"
+      ],
+      "title": "Change",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sheet"
+        },
+        "cell": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "FileInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "File name only (never a path).",
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the file bytes (or of the content for Google Sheets).",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "xlsx",
+            "csv",
+            "gsheets"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sheets": {
+          "description": "Number of sheets read.",
+          "title": "Sheets",
+          "type": "integer"
+        },
+        "cells": {
+          "description": "Number of non-empty cells read.",
+          "title": "Cells",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "kind",
+        "sheets",
+        "cells"
+      ],
+      "title": "FileInfo",
+      "type": "object"
+    },
+    "Files": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/FileInfo",
+          "description": "The 'before' / approved version."
+        },
+        "b": {
+          "$ref": "#/$defs/FileInfo",
+          "description": "The 'after' / new version."
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "title": "Files",
+      "type": "object"
+    },
+    "Impact": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "direct_dependents": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Direct Dependents",
+          "type": "array"
+        },
+        "all_dependents": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "All Dependents",
+          "type": "array"
+        },
+        "impact_count": {
+          "default": 0,
+          "title": "Impact Count",
+          "type": "integer"
+        },
+        "is_high_impact": {
+          "default": false,
+          "title": "Is High Impact",
+          "type": "boolean"
+        },
+        "impact_chain": {
+          "default": [],
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Impact Chain",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sheet",
+        "cell"
+      ],
+      "title": "Impact",
+      "type": "object"
+    },
+    "NamedRangeChange": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "old_ref": {
+          "title": "Old Ref",
+          "type": "string"
+        },
+        "new_ref": {
+          "title": "New Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "old_ref",
+        "new_ref"
+      ],
+      "title": "NamedRangeChange",
+      "type": "object"
+    },
+    "NamedRangesSection": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Added",
+          "type": "array"
+        },
+        "removed": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Removed",
+          "type": "array"
+        },
+        "changed": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NamedRangeChange"
+          },
+          "title": "Changed",
+          "type": "array"
+        }
+      },
+      "title": "NamedRangesSection",
+      "type": "object"
+    },
+    "RenamedSheet": {
+      "additionalProperties": false,
+      "properties": {
+        "old": {
+          "title": "Old",
+          "type": "string"
+        },
+        "new": {
+          "title": "New",
+          "type": "string"
+        }
+      },
+      "required": [
+        "old",
+        "new"
+      ],
+      "title": "RenamedSheet",
+      "type": "object"
+    },
+    "SheetsSection": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Added",
+          "type": "array"
+        },
+        "removed": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Removed",
+          "type": "array"
+        },
+        "renamed": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RenamedSheet"
+          },
+          "title": "Renamed",
+          "type": "array"
+        },
+        "unchanged": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Unchanged",
+          "type": "array"
+        }
+      },
+      "title": "SheetsSection",
+      "type": "object"
+    },
+    "StructuralChange": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "row_inserted",
+            "row_deleted",
+            "column_inserted",
+            "column_deleted"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "index": {
+          "description": "Row number or column letter where it happened.",
+          "title": "Index",
+          "type": "string"
+        },
+        "count": {
+          "default": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "affected_cells": {
+          "default": 0,
+          "title": "Affected Cells",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "sheet",
+        "index"
+      ],
+      "title": "StructuralChange",
+      "type": "object"
+    },
+    "Summary": {
+      "additionalProperties": false,
+      "properties": {
+        "total_changes": {
+          "default": 0,
+          "title": "Total Changes",
+          "type": "integer"
+        },
+        "cells_changed": {
+          "default": 0,
+          "title": "Cells Changed",
+          "type": "integer"
+        },
+        "cells_added": {
+          "default": 0,
+          "title": "Cells Added",
+          "type": "integer"
+        },
+        "cells_removed": {
+          "default": 0,
+          "title": "Cells Removed",
+          "type": "integer"
+        },
+        "cells_format_changed": {
+          "default": 0,
+          "title": "Cells Format Changed",
+          "type": "integer"
+        },
+        "sheets_added": {
+          "default": 0,
+          "title": "Sheets Added",
+          "type": "integer"
+        },
+        "sheets_removed": {
+          "default": 0,
+          "title": "Sheets Removed",
+          "type": "integer"
+        },
+        "sheets_renamed": {
+          "default": 0,
+          "title": "Sheets Renamed",
+          "type": "integer"
+        }
+      },
+      "title": "Summary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "engine_version": {
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "files": {
+      "$ref": "#/$defs/Files"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "sheets": {
+      "$ref": "#/$defs/SheetsSection"
+    },
+    "named_ranges": {
+      "$ref": "#/$defs/NamedRangesSection"
+    },
+    "changes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Change"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "structure": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StructuralChange"
+      },
+      "title": "Structure",
+      "type": "array"
+    },
+    "impact": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Impact"
+      },
+      "title": "Impact",
+      "type": "array"
+    },
+    "checks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "warnings": {
+      "default": [],
+      "description": "Plain-language notices about the data or the result.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "engine_version",
+    "files",
+    "summary",
+    "sheets",
+    "named_ranges"
+  ],
+  "title": "yoraito-model-diff result (schema_version 1.0)",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

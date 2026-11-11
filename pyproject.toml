@@ -9,6 +9,7 @@ dependencies = [
     "openpyxl>=3.1",
     "defusedxml>=0.7.1",  # makes openpyxl refuse XML-bomb workbooks (it only does so if this is installed)
     "duckdb>=1.0",
+    "pydantic>=2.7",      # the versioned result schema (schema.py)
     "mcp>=2.0",           # the MCPServer API used by mcp_server.py exists only in mcp 2.x
 ]
 

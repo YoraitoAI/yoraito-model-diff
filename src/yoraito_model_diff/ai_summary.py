@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from yoraito_model_diff.diff import DiffResult
+from yoraito_model_diff.schema import DiffReport
 from yoraito_model_diff.formula import compare_formulas, summarize_formula_change
 from yoraito_model_diff.log import get_logger
 
@@ -24,67 +24,65 @@ Rules:
 """
 
 
-def build_diff_summary(diff_result: DiffResult) -> str:
-    """Build a text summary of the diff for LLM consumption."""
-    lines = []
-    lines.append(f"File A: {diff_result.file_a}")
-    lines.append(f"File B: {diff_result.file_b}")
-    lines.append(f"Total changes: {diff_result.total_changes}")
-    lines.append(f"  Cells changed: {diff_result.cells_changed}")
-    lines.append(f"  Cells added: {diff_result.cells_added}")
-    lines.append(f"  Cells removed: {diff_result.cells_removed}")
-    if diff_result.cells_format_changed:
-        lines.append(f"  Format changed: {diff_result.cells_format_changed}")
+def build_diff_summary(report: DiffReport) -> str:
+    """Text summary of the result for LLM consumption."""
+    lines = [
+        f"File A: {report.files.a.name}",
+        f"File B: {report.files.b.name}",
+        f"Total changes: {report.summary.total_changes}",
+        f"  Cells changed: {report.summary.cells_changed}",
+        f"  Cells added: {report.summary.cells_added}",
+        f"  Cells removed: {report.summary.cells_removed}",
+    ]
+    if report.summary.cells_format_changed:
+        lines.append(f"  Format changed: {report.summary.cells_format_changed}")
     lines.append("")
 
-    if diff_result.sheets_added:
-        lines.append(f"Sheets added: {', '.join(diff_result.sheets_added)}")
-    if diff_result.sheets_removed:
-        lines.append(f"Sheets removed: {', '.join(diff_result.sheets_removed)}")
+    if report.sheets.added:
+        lines.append(f"Sheets added: {', '.join(report.sheets.added)}")
+    if report.sheets.removed:
+        lines.append(f"Sheets removed: {', '.join(report.sheets.removed)}")
     lines.append("")
 
-    # Group changes by sheet
     by_sheet: dict[str, list] = {}
-    for change in diff_result.cell_changes:
+    for change in report.changes:
         by_sheet.setdefault(change.sheet, []).append(change)
 
     for sheet, changes in by_sheet.items():
         lines.append(f"Sheet: {sheet}")
-        # Show up to 20 changes per sheet
         for change in changes[:20]:
-            if change.change_type == "changed":
-                line = f"  {change.cell_ref}: {change.old_value!r} -> {change.new_value!r}"
+            if change.type == "changed":
+                line = f"  {change.cell}: {change.old_value!r} -> {change.new_value!r}"
                 if change.old_formula or change.new_formula:
                     fc = compare_formulas(change.old_formula, change.new_formula)
                     if fc:
                         line += f"  (formula: {summarize_formula_change(fc)})"
                 lines.append(line)
-            elif change.change_type == "added":
-                lines.append(f"  {change.cell_ref}: + {change.new_value!r}")
-            elif change.change_type == "removed":
-                lines.append(f"  {change.cell_ref}: - {change.old_value!r}")
+            elif change.type == "added":
+                lines.append(f"  {change.cell}: + {change.new_value!r}")
+            elif change.type == "removed":
+                lines.append(f"  {change.cell}: - {change.old_value!r}")
         if len(changes) > 20:
             lines.append(f"  ... and {len(changes) - 20} more changes")
         lines.append("")
-
     return "\n".join(lines)
 
 
-def generate_ai_summary(diff_result: DiffResult, llm_call: Callable[[str, str], str] | None = None) -> str:
+def generate_ai_summary(report: DiffReport, llm_call: Callable[[str, str], str] | None = None) -> str:
     """Generate an AI summary of the diff.
 
     Args:
-        diff_result: The diff result to summarize
+        report: The result to summarize
         llm_call: A callable that takes (system_prompt, user_prompt) and returns a string.
                   If None, returns a basic summary without AI.
 
     Returns:
         A plain-English summary of the changes.
     """
-    if diff_result.total_changes == 0:
+    if report.summary.total_changes == 0:
         return "No changes detected between the two files."
 
-    diff_text = build_diff_summary(diff_result)
+    diff_text = build_diff_summary(report)
 
     if llm_call is None:
         # Try to get LLM from environment
@@ -93,13 +91,13 @@ def generate_ai_summary(diff_result: DiffResult, llm_call: Callable[[str, str], 
 
     if llm_call is None:
         # Fallback: basic summary without AI
-        return _basic_summary(diff_result)
+        return _basic_summary(report)
 
     try:
         return llm_call(SYSTEM_PROMPT, diff_text)
     except Exception as e:
         log.warning("ai_summary_failed", exc_info=True)  # full detail stays in the local log
-        return f"AI summary failed: {_describe_llm_error(e)}\n\n{_basic_summary(diff_result)}"
+        return f"AI summary failed: {_describe_llm_error(e)}\n\n{_basic_summary(report)}"
 
 
 def _describe_llm_error(error: Exception) -> str:
@@ -117,28 +115,28 @@ def _describe_llm_error(error: Exception) -> str:
     return f"{name} (see the local log)"
 
 
-def _basic_summary(diff_result: DiffResult) -> str:
+def _basic_summary(report: DiffReport) -> str:
     """Generate a basic summary without AI."""
     parts = []
-    parts.append(f"Total changes: {diff_result.total_changes}")
-    parts.append(f"  - {diff_result.cells_changed} cells changed")
-    parts.append(f"  - {diff_result.cells_added} cells added")
-    parts.append(f"  - {diff_result.cells_removed} cells removed")
-    if diff_result.cells_format_changed:
-        parts.append(f"  - {diff_result.cells_format_changed} format changes")
+    parts.append(f"Total changes: {report.summary.total_changes}")
+    parts.append(f"  - {report.summary.cells_changed} cells changed")
+    parts.append(f"  - {report.summary.cells_added} cells added")
+    parts.append(f"  - {report.summary.cells_removed} cells removed")
+    if report.summary.cells_format_changed:
+        parts.append(f"  - {report.summary.cells_format_changed} format changes")
 
-    if diff_result.sheets_added:
-        parts.append(f"Sheets added: {', '.join(diff_result.sheets_added)}")
-    if diff_result.sheets_removed:
-        parts.append(f"Sheets removed: {', '.join(diff_result.sheets_removed)}")
+    if report.sheets.added:
+        parts.append(f"Sheets added: {', '.join(report.sheets.added)}")
+    if report.sheets.removed:
+        parts.append(f"Sheets removed: {', '.join(report.sheets.removed)}")
 
     # Find formula changes
-    formula_changes = [c for c in diff_result.cell_changes if c.old_formula or c.new_formula]
+    formula_changes = [c for c in report.changes if c.old_formula or c.new_formula]
     if formula_changes:
         parts.append(f"Formula changes: {len(formula_changes)}")
 
     # Find value changes (non-formula)
-    value_changes = [c for c in diff_result.cell_changes if c.change_type == "changed" and not (c.old_formula or c.new_formula)]
+    value_changes = [c for c in report.changes if c.type == "changed" and not (c.old_formula or c.new_formula)]
     if value_changes:
         parts.append(f"Value changes: {len(value_changes)}")
 

@@ -365,3 +365,18 @@ def diff_versions(file_path: str, version_a: str, version_b: str,
     result = vh.diff_versions(version_a, version_b)
     vh.close()
     return result
+
+
+def compare_versions(file_path: str, version_a: str, version_b: str, db_path: str | None = None):
+    """Compare two saved versions and return the single result object (schema.DiffReport)."""
+    from yoraito_model_diff.result import compare_models
+    if db_path is None:
+        db_path = default_db_path(file_path)
+    vh = VersionHistory(file_path=file_path, db_path=db_path)
+    try:
+        info_a, info_b = vh.get_version(version_a), vh.get_version(version_b)
+        model_a, model_b = vh._load_version_as_model(version_a), vh._load_version_as_model(version_b)
+    finally:
+        vh.close()
+    label = lambda v, vid: f"{Path(v.file_path).name} @ {vid}" if v else vid  # noqa: E731
+    return compare_models(model_a, model_b, name_a=label(info_a, version_a), name_b=label(info_b, version_b))

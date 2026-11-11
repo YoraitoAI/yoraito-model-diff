@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,24 @@ from yoraito_model_diff.limits import CellCounter, Deadline, Limits, preflight_f
 from yoraito_model_diff.log import get_logger
 
 log = get_logger("parser")
+
+_REF_RE = re.compile(r"^([A-Za-z]{1,3})(\d+)$")
+
+
+def col_to_index(letters: str) -> int:
+    """'A' -> 1, 'AA' -> 27."""
+    n = 0
+    for ch in letters.upper():
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+
+def ref_to_row_col(ref: str) -> tuple[int, int]:
+    """'B12' -> (12, 2). Sort key for cells: row first, then column (never text order)."""
+    m = _REF_RE.match(ref)
+    if not m:
+        return (0, 0)
+    return (int(m.group(2)), col_to_index(m.group(1)))
 CHECK_EVERY_CELLS = 2000  # how often the reading loops look at the clock
 
 

@@ -22,7 +22,7 @@ import yoraito_model_diff.gsheets as gsheets
 import yoraito_model_diff.web.app as web_app
 from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.cli import main as cli_main
-from yoraito_model_diff.diff import diff_models
+from yoraito_model_diff.result import compare_models
 from yoraito_model_diff.errors import (
     CorruptWorkbook,
     FileTooLarge,
@@ -140,7 +140,7 @@ def test_unsupported_type_has_code(tmp_path):
 def test_unexpected_error_is_generic_and_logged(tmp_path, monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("secret C:/Users/someone/private/model.xlsx password=hunter2")
-    monkeypatch.setattr(web_app, "diff_models", boom)
+    monkeypatch.setattr(web_app, "compare_paths", boom)
     fake_log = MagicMock()
     monkeypatch.setattr(web_app, "log", fake_log)
 
@@ -161,7 +161,7 @@ def test_missing_file_message_has_no_path():
 
 
 def test_ai_error_text_is_not_echoed():
-    result = diff_models(
+    result = compare_models(
         Model("a", "", sheets={"S": Sheet("S", cells={"A1": Cell("S", "A1", 1)})}),
         Model("b", "", sheets={"S": Sheet("S", cells={"A1": Cell("S", "A1", 2)})}),
     )

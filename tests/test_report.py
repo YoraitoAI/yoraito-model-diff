@@ -10,6 +10,7 @@ sys.path.insert(0, "src")
 
 from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.diff import diff_models, DiffResult
+from yoraito_model_diff.result import compare_models
 from yoraito_model_diff.report import generate_console, generate_markdown, generate_json, generate_html, write_report
 
 
@@ -33,7 +34,7 @@ def _make_diff(tmp_path):
     path_b = tmp_path / "b.xlsx"
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
-    return diff_models(model_a, model_b)
+    return compare_models(model_a, model_b)
 
 
 def test_generate_console():
@@ -127,7 +128,7 @@ def test_no_changes_report():
     path_b = Path("/tmp/test_nr_b.xlsx")
     model_a = _make_model(path_a, data)
     model_b = _make_model(path_b, data)
-    result = diff_models(model_a, model_b)
+    result = compare_models(model_a, model_b)
     console = generate_console(result)
     assert "Total changes: 0" in console
     md = generate_markdown(result)
