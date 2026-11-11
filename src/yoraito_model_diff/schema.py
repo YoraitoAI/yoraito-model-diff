@@ -84,6 +84,7 @@ class Change(_Model):
     new_formula: Optional[str] = None
     old_format: Optional[str] = None
     new_format: Optional[str] = None
+    old_cell: Optional[str] = Field(default=None, description="Address in A, when the cell moved (rows/columns inserted).")
 
 
 class ValueEffect(_Model):
@@ -98,12 +99,23 @@ class ValueEffect(_Model):
     new_value: Scalar = None
 
 
+class PreviewCell(_Model):
+    cell: str
+    value: Scalar = None
+    formula: Optional[str] = None
+
+
 class StructuralChange(_Model):
-    kind: Literal["row_inserted", "row_deleted", "column_inserted", "column_deleted"]
+    """Rows or columns inserted, deleted or moved: reported once, not as a change per cell."""
+    kind: Literal["row_inserted", "row_deleted", "row_moved", "column_inserted", "column_deleted", "column_moved"]
     sheet: str
-    index: str = Field(description="Row number or column letter where it happened.")
+    index: str = Field(description="Row number / column letter: in B for inserted and moved, in A for deleted.")
+    from_index: Optional[str] = Field(default=None, description="Moved only: where it was in A.")
     count: int = 1
-    affected_cells: int = 0
+    affected_cells: int = Field(default=0, description="Non-empty cells in the affected rows/columns.")
+    blank: bool = Field(default=False, description="True when the rows/columns held no cells.")
+    range: Optional[str] = Field(default=None, description="Bounding A1 range of the affected cells.")
+    preview: list[PreviewCell] = Field(default=[], description="The first few cells, so a reviewer sees what it was.")
 
 
 class Impact(_Model):

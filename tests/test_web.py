@@ -58,9 +58,9 @@ def test_diff_endpoint(sample_files):
         })
     assert response.status_code == 200
     data = response.json()
-    assert data["summary"]["total_changes"] == 4
+    assert data["summary"]["total_changes"] == 3
     assert data["summary"]["cells_changed"] == 2
-    assert data["summary"]["cells_added"] == 2
+    assert data["summary"]["cells_added"] == 0
 
 
 def test_export_markdown(sample_files):
@@ -86,7 +86,7 @@ def test_export_json(sample_files):
     data = response.json()
     import json
     parsed = json.loads(data["content"])
-    assert parsed["summary"]["total_changes"] == 4
+    assert parsed["summary"]["total_changes"] == 3
 
 
 def test_export_invalid_format(sample_files):

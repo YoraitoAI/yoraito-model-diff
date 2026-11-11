@@ -8,7 +8,7 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 
 - **Cell-level diff** — Compare every cell across two models
 - **Formula analysis** — Detect formula changes, dependency impact
-- **Shifted reference detection** — LCS-based detection reports likely row/column insertions (informational; cells are still compared by address)
+- **Inserted rows and columns** — Real 2D alignment: an inserted row is one structural event, not hundreds of "changed" cells; formulas are compared in relative form so a formula that moved with its row is not a change
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
 - **AI summaries** — LLM explains changes in plain English (optional)
@@ -46,7 +46,7 @@ yoraito-model-diff a.xlsx b.xlsx --formulas
 # Show impact analysis
 yoraito-model-diff a.xlsx b.xlsx --impact
 
-# Detect shifted references
+# Show structural changes (inserted/deleted/moved rows and columns)
 yoraito-model-diff a.xlsx b.xlsx --shifts
 
 # AI summary

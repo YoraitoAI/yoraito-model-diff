@@ -124,6 +124,19 @@
           ],
           "default": null,
           "title": "New Format"
+        },
+        "old_cell": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Address in A, when the cell moved (rows/columns inserted).",
+          "title": "Old Cell"
         }
       },
       "required": [
@@ -387,6 +400,53 @@
       "title": "NamedRangesSection",
       "type": "object"
     },
+    "PreviewCell": {
+      "additionalProperties": false,
+      "properties": {
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Formula"
+        }
+      },
+      "required": [
+        "cell"
+      ],
+      "title": "PreviewCell",
+      "type": "object"
+    },
     "RenamedSheet": {
       "additionalProperties": false,
       "properties": {
@@ -447,13 +507,16 @@
     },
     "StructuralChange": {
       "additionalProperties": false,
+      "description": "Rows or columns inserted, deleted or moved: reported once, not as a change per cell.",
       "properties": {
         "kind": {
           "enum": [
             "row_inserted",
             "row_deleted",
+            "row_moved",
             "column_inserted",
-            "column_deleted"
+            "column_deleted",
+            "column_moved"
           ],
           "title": "Kind",
           "type": "string"
@@ -463,9 +526,22 @@
           "type": "string"
         },
         "index": {
-          "description": "Row number or column letter where it happened.",
+          "description": "Row number / column letter: in B for inserted and moved, in A for deleted.",
           "title": "Index",
           "type": "string"
+        },
+        "from_index": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Moved only: where it was in A.",
+          "title": "From Index"
         },
         "count": {
           "default": 1,
@@ -474,8 +550,37 @@
         },
         "affected_cells": {
           "default": 0,
+          "description": "Non-empty cells in the affected rows/columns.",
           "title": "Affected Cells",
           "type": "integer"
+        },
+        "blank": {
+          "default": false,
+          "description": "True when the rows/columns held no cells.",
+          "title": "Blank",
+          "type": "boolean"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bounding A1 range of the affected cells.",
+          "title": "Range"
+        },
+        "preview": {
+          "default": [],
+          "description": "The first few cells, so a reviewer sees what it was.",
+          "items": {
+            "$ref": "#/$defs/PreviewCell"
+          },
+          "title": "Preview",
+          "type": "array"
         }
       },
       "required": [

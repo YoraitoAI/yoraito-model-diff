@@ -11,7 +11,7 @@ must pass after every commit.
 | 1 | Release hygiene (lockfile, CI, safe errors, parse limits) | **Done** (commit `876b027`); Linux CI legs reproduced locally in WSL, macOS legs not runnable here |
 | 2 | One result schema | **Done** |
 | 3 | Values, not just formulas | **Done** |
-| 4 | Inserted rows and columns | todo |
+| 4 | Inserted rows and columns | **Done** (`align.py` replaces `shifted.py`; 239 tests pass; benchmark 20k×20 correct) |
 | 5 | Classify, group, rank, check | todo |
 | 6 | Review workflow + reports | todo |
 | 7 | New web UI from the designs | todo |
@@ -38,7 +38,7 @@ the base install. Anything else needs a strong reason recorded below.
   `report.generate_json` builder. A test proves web, CLI, MCP and the library return the identical object.
 - **Names, not paths.** `files.a.name` is the file name only (the uploaded name for the web), plus `sha256`, kind, sheets
   and cell counts. Sheets are listed in workbook order; cells by sheet, then row, then column (numeric).
-- **Interim.** `structure` is filled from the old shift detector until Phase 4 replaces it; `checks` is empty until Phase 5.
+- **Interim.** `structure` was filled from the old shift detector until Phase 4 (below) replaced it; `checks` is empty until Phase 5.
 - **Tooling note.** Shell heredocs in this environment halve backslashes, so any file containing backslashes is written
   with the file-write tool, not a heredoc.
 - **Phase 3 reading.** Each workbook is streamed twice in read-only mode (formulas as written, then `data_only=True` for
@@ -55,4 +55,10 @@ the base install. Anything else needs a strong reason recorded below.
   or only some formulas saved); no effects are guessed for such files.
 - **Dropped.** `Cell.is_merged` (read-only mode does not expose merged cells and nothing used the flag).
 - **Version store.** `version_data` gained a `cached_value` column so `vdiff` can report value effects.
+- **Phase 4 alignment.** `shifted.py`/`test_shifted.py` deleted; new `align.py` + `tests/test_align.py`. `align_axis` matches lines by (1) difflib over content signatures (formulas in relative R1C1 form), (2) a label pass inside replace blocks, (3) moved-block pairing over identical unmatched runs (difflib cannot see moves — its matches are order-preserving — so moves are matched explicitly, then a longest-increasing-subsequence keeps only order-consistent anchors), (4) residual 1:1 left-anchored pairing per gap, which turns "an edited row next to an inserted row" into one edit + one insert instead of a replace block.
+- **Structural events replace per-cell added/removed.** A cell inside an inserted/deleted row or column is reported once as `row_inserted`/`row_deleted`/`column_*` (with index, count, affected cells and a preview), not as `cells_added`; contiguous segments merge into a single event. Old tests were updated to expect this.
+- **Blank netting.** A row whose content was cleared is counted as a delete, not delete + phantom blank insert: `extra_b = b_blank - a_blank - deleted_span - moved_out_span`.
+- **Formulas across insertions.** `formulas_equivalent` converts both formulas to relative R1C1; with a non-identity alignment, `WorkbookMapper` remaps A's references into B's coordinates first (a formula that moved with its row is not a change; a re-targeted reference is). B-side relative forms are reused from the alignment's cached signatures rather than converted a second time.
+- **Benchmark honesty.** `scripts/benchmark.py` writes version B directly with Excel-adjusted formula references — `openpyxl`'s `insert_rows` does not adjust formulas, so simulating an insertion with it produces garbage. Budget: engine (align+diff) ≤ 15 s for 20k×20, best-of-3 timing, scaled by a measured CPU calibration so background load cannot fail the run. Measured: engine ≈ 12 s; parse ≈ 24 s for both files (reported separately; the Phase 3 streaming reader remains the larger cost).
+- **Machine-speed noise.** Wall-clock timings on the dev machine varied ~3x between runs in one session; that is why the budget is best-of-3 and calibration-scaled, and why numbers in docs are labelled min-of-3.
 

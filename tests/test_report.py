@@ -62,10 +62,10 @@ def test_generate_json():
     result = _make_diff(Path("/tmp"))
     json_str = generate_json(result)
     data = json.loads(json_str)
-    assert data["summary"]["total_changes"] == 4
+    assert data["summary"]["total_changes"] == 3
     assert data["summary"]["cells_changed"] == 2
-    assert data["summary"]["cells_added"] == 2
-    assert len(data["changes"]) == 4
+    assert data["summary"]["cells_added"] == 0
+    assert len(data["changes"]) == 2
     assert data["changes"][0]["sheet"] == "Sheet1"
 
 
@@ -108,7 +108,7 @@ def test_write_report_json(tmp_path):
     write_report(result, str(out), "json")
     assert out.exists()
     data = json.loads(out.read_text())
-    assert data["summary"]["total_changes"] == 4
+    assert data["summary"]["total_changes"] == 3
 
 
 def test_write_report_html(tmp_path):

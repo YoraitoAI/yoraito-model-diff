@@ -48,7 +48,17 @@ def _effects_title(report: DiffReport) -> str:
 
 
 def _structure_line(s) -> str:
-    return f"{s.kind.replace('_', ' ').capitalize()}: {s.count} at {s.index} ({s.affected_cells} cells)"
+    axis, action = s.kind.split("_")
+    unit = axis if s.count == 1 else axis + "s"
+    where = f"{axis} {s.index}"
+    if action == "moved":
+        text = f"{s.count} {unit} moved from {axis} {s.from_index} to {where}"
+    elif action == "inserted":
+        text = f"{s.count} {unit} inserted at {where}"
+    else:
+        text = f"{s.count} {unit} deleted at {where}"
+    detail = "empty" if s.blank else f"{s.affected_cells} cells" + (f", {s.range}" if s.range else "")
+    return f"{s.sheet}: {text} ({detail})"
 
 
 # ----------------------------------------------------------------------- console

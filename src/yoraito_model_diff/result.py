@@ -10,6 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from openpyxl.utils import get_column_letter
+
 from yoraito_model_diff import __version__
 from yoraito_model_diff.diff import DiffResult, diff_models
 from yoraito_model_diff.impact import analyze_impact_from_diff
@@ -24,6 +26,7 @@ from yoraito_model_diff.schema import (
     NamedRangesSection,
     RenamedSheet,
     SheetsSection,
+    PreviewCell,
     StructuralChange,
     ValueEffect,
     Summary,
@@ -35,6 +38,11 @@ def _scalar(value: Any) -> Any:
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     return str(value)
+
+
+def _line(kind: str, index: int) -> str:
+    """Rows are numbers; columns are letters."""
+    return get_column_letter(index) if kind.startswith("column") else str(index)
 
 
 def _file_info(model: Model, name: str | None) -> FileInfo:
@@ -102,16 +110,17 @@ def build_diff_report(
             new_formula=c.new_formula,
             old_format=c.old_format,
             new_format=c.new_format,
+            old_cell=c.old_ref,
         ))
 
-    structure = []
-    if diff.shifted:
-        for rs in diff.shifted.row_shifts:
-            structure.append(StructuralChange(kind=f"row_{rs.shift_type}", sheet=rs.sheet, index=str(rs.row_number),
-                                              count=rs.count, affected_cells=rs.affected_cells))
-        for cs in diff.shifted.col_shifts:
-            structure.append(StructuralChange(kind=f"column_{cs.shift_type}", sheet=cs.sheet, index=cs.col_letter,
-                                              count=cs.count, affected_cells=cs.affected_cells))
+    structure = [
+        StructuralChange(
+            kind=e.kind, sheet=e.sheet, index=_line(e.kind, e.index),
+            from_index=_line(e.kind, e.from_index) if e.from_index is not None else None,
+            count=e.count, affected_cells=e.affected_cells, blank=e.blank, range=e.range,
+            preview=[PreviewCell(cell=c, value=_scalar(v), formula=f) for c, v, f in e.preview])
+        for e in diff.structure
+    ]
 
     impact = []
     if with_impact:

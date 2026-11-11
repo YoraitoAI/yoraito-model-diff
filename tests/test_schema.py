@@ -164,8 +164,10 @@ def test_duplicate_builders_are_gone():
 
 
 def test_mcp_cut_is_stated_in_warnings(tmp_path):
-    cells_a = {f"A{i}": i for i in range(1, 31)}
-    cells_b = {f"A{i}": i + 1 for i in range(1, 31)}
+    # 30 rows edited in place (values are not a shifted sequence of each other, so the alignment
+    # does not read this as a row insertion)
+    cells_a = {f"A{i}": i * 10 + 1 for i in range(1, 31)}
+    cells_b = {f"A{i}": i * 10 + 2 for i in range(1, 31)}
     a = make_xlsx(tmp_path / "a.xlsx", cells_a)
     b = make_xlsx(tmp_path / "b.xlsx", cells_b)
     pytest.importorskip("mcp")
@@ -184,6 +186,6 @@ def test_cli_text_report_comes_from_the_same_object(pair, capsys):
     a, b = pair
     cli_main([str(a), str(b), "--impact", "--formulas"])
     out = capsys.readouterr().out
-    assert "File A: a.xlsx" in out and "Total changes: 4" in out
+    assert "File A: a.xlsx" in out and "Total changes: 3" in out
     assert "Impact analysis:" in out and "Formula changes:" in out
     assert str(a.parent) not in out  # names, not paths

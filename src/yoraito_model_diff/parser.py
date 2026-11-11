@@ -53,6 +53,13 @@ class Cell:
     formula: str | None = None
     number_format: str | None = None
     cached_value: Any = None  # the value Excel last saved for a formula cell (None if never calculated)
+    row: int = 0  # 1-based; 0 = not recorded (see ``rc``)
+    col: int = 0
+
+    @property
+    def rc(self) -> tuple[int, int]:
+        """(row, column), numeric. Falls back to parsing ``ref`` for cells built without them."""
+        return (self.row, self.col) if self.row else ref_to_row_col(self.ref)
 
 
 @dataclass
@@ -163,6 +170,8 @@ def _read_sheet(ws, model: Model, counter: CellCounter, deadline: Deadline) -> S
                 value=value,
                 formula=formula,
                 number_format=cell.number_format if cell.number_format != "General" else None,
+                row=cell.row,
+                col=cell.column,
             )
             max_row = max(max_row, cell.row)
             max_col = max(max_col, cell.column)
@@ -274,6 +283,8 @@ def parse_csv(path: Path, limits: Limits | None = None) -> Model:
                         sheet="Sheet1",
                         ref=ref,
                         value=value,
+                        row=row_num,
+                        col=col_idx,
                     )
                     max_col = max(max_col, col_idx)
 

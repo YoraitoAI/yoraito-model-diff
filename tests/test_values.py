@@ -176,9 +176,12 @@ def test_constant_to_formula_and_added_formula_show_saved_values(tmp_path):
     a = make_xlsx(tmp_path / "a.xlsx", {"S": {"A1": 5, "B1": 7}})
     b = make_xlsx(tmp_path / "b.xlsx", {"S": {"A1": 5, "B1": "=A1*2", "C1": "=A1+1"}})
     with_saved_values(b, {"S": {"B1": 10, "C1": 6}})
-    by_cell = {c.cell: c for c in compare_paths(a, b).changes}
+    report = compare_paths(a, b)
+    by_cell = {c.cell: c for c in report.changes}
     assert (by_cell["B1"].old_value, by_cell["B1"].new_value, by_cell["B1"].new_formula) == (7, 10, "=A1*2")
-    assert (by_cell["C1"].type, by_cell["C1"].new_value) == ("added", 6)
+    # C1 is a new column: one structural event, and its preview shows the saved value
+    assert [(s.kind, s.index, s.count) for s in report.structure] == [("column_inserted", "C", 1)]
+    assert [(p.cell, p.value, p.formula) for p in report.structure[0].preview] == [("C1", 6, "=A1+1")]
 
 
 # --------------------------------------------------------------- reports
