@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
-import os
-from typing import Any, Callable
+from typing import Callable
 
 from yoraito_model_diff.diff import DiffResult
 from yoraito_model_diff.formula import compare_formulas, summarize_formula_change
@@ -126,102 +124,3 @@ def _basic_summary(diff_result: DiffResult) -> str:
         parts.append(f"Value changes: {len(value_changes)}")
 
     return "\n".join(parts)
-
-
-def get_llm_call() -> Callable[[str, str], str] | None:
-    """Try to get an LLM call function based on available configuration.
-
-    Checks for:
-    1. OpenAI API key (OPENAI_API_KEY env var)
-    2. Anthropic API key (ANTHROPIC_API_KEY env var)
-    3. Local Ollama (http://localhost:11434)
-    4. Local LLM endpoint (LLM_BASE_URL env var)
-
-    Returns None if no LLM is available.
-    """
-    import os
-
-    # Try OpenAI
-    openai_key = os.environ.get("OPENAI_API_KEY")
-    if openai_key:
-        def openai_call(system: str, user: str) -> str:
-            import urllib.request
-            import json
-            data = {
-                "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                "max_tokens": 500,
-            }
-            req = urllib.request.Request(
-                "https://api.openai.com/v1/chat/completions",
-                data=json.dumps(data).encode(),
-                headers={
-                    "Authorization": f"Bearer {openai_key}",
-                    "Content-Type": "application/json",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                result = json.loads(resp.read())
-            return result["choices"][0]["message"]["content"]
-        return openai_call
-
-    # Try Anthropic
-    anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
-    if anthropic_key:
-        def anthropic_call(system: str, user: str) -> str:
-            import urllib.request
-            import json
-            data = {
-                "model": os.environ.get("ANTHROPIC_MODEL", "claude-3-haiku-20240307"),
-                "max_tokens": 500,
-                "system": system,
-                "messages": [{"role": "user", "content": user}],
-            }
-            req = urllib.request.Request(
-                "https://api.anthropic.com/v1/messages",
-                data=json.dumps(data).encode(),
-                headers={
-                    "x-api-key": anthropic_key,
-                    "anthropic-version": "2023-06-01",
-                    "Content-Type": "application/json",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                result = json.loads(resp.read())
-            return result["content"][0]["text"]
-        return anthropic_call
-
-    # Try local LLM (Ollama or OpenAI-compatible)
-    base_url = os.environ.get("LLM_BASE_URL", "http://localhost:11434/v1")
-    try:
-        import urllib.request
-        req = urllib.request.Request(f"{base_url}/models", method="GET")
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            pass
-        def local_call(system: str, user: str) -> str:
-            import urllib.request
-            import json
-            data = {
-                "model": os.environ.get("LLM_MODEL", "llama3"),
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                "max_tokens": 500,
-            }
-            req = urllib.request.Request(
-                f"{base_url}/chat/completions",
-                data=json.dumps(data).encode(),
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                result = json.loads(resp.read())
-            return result["choices"][0]["message"]["content"]
-        return local_call
-    except Exception:
-        pass
-
-    return None

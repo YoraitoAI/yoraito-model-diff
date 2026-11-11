@@ -10,8 +10,14 @@ echo.
 REM Check for Python
 where python >nul 2>&1
 if %errorlevel% neq 0 (
-    echo Python not found. Please install Python 3.9+ from https://www.python.org/downloads/
+    echo Python not found. Please install Python 3.11+ from https://www.python.org/downloads/
     echo Make sure to check "Add Python to PATH" during installation.
+    pause
+    exit /b 1
+)
+python -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
+if %errorlevel% neq 0 (
+    echo Python 3.11 or newer is required.
     pause
     exit /b 1
 )
@@ -48,8 +54,9 @@ echo "%INSTALL_DIR%\venv\Scripts\yoraito-model-diff" %%* >> "%INSTALL_DIR%\yorai
 echo @echo off > "%INSTALL_DIR%\yoraito-model-diff-web.bat"
 echo "%INSTALL_DIR%\venv\Scripts\yoraito-model-diff-web" %%* >> "%INSTALL_DIR%\yoraito-model-diff-web.bat"
 
-REM Add to PATH
-setx PATH "%PATH%;%INSTALL_DIR%" >nul 2>&1
+REM Add to the USER path only. (setx PATH "%PATH%;..." copies the machine PATH into the
+REM user PATH and silently truncates it at 1024 characters, which can break other tools.)
+powershell -NoProfile -Command "$u=[Environment]::GetEnvironmentVariable('Path','User'); if (($u -split ';') -notcontains '%INSTALL_DIR%') { [Environment]::SetEnvironmentVariable('Path', ($u.TrimEnd(';') + ';%INSTALL_DIR%'), 'User') }"
 
 echo.
 echo ============================================

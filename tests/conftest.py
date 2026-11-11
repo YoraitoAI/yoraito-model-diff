@@ -34,3 +34,20 @@ def sample_csv(tmp_path):
     path = tmp_path / "sample.csv"
     path.write_text("Revenue,1000\nExpenses,500\nNet Income,=B1-B2\n")
     return path
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_real_llm(monkeypatch):
+    """Tests must behave the same on every machine: never pick up a developer's
+    YORAITO_AI_* settings or a locally running Ollama (which made tests slow and flaky)."""
+    import sys
+    sys.path.insert(0, "src")
+    import yoraito_model_diff.llm as llm
+
+    for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL",
+                "YORAITO_AI_MODEL", "YORAITO_AI_TIMEOUT"]:
+        monkeypatch.delenv(key, raising=False)
+
+    def _no_network(*args, **kwargs):
+        raise OSError("network disabled in tests")
+    monkeypatch.setattr(llm, "_fetch_json", _no_network)

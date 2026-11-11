@@ -7,11 +7,59 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any
 
-from yoraito_model_diff.parser import Model, Sheet, Cell
-from yoraito_model_diff.formula import extract_dependencies, parse_formula
+from openpyxl.utils import column_index_from_string, get_column_letter
 
-# Regex to match cell references
-CELL_REF_RE = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_.]*!)?\$?[A-Z]{1,3}\$?\d{1,7}")
+from yoraito_model_diff.parser import Model, Sheet, Cell
+from yoraito_model_diff.formula import extract_references
+
+MAX_COL, MAX_ROW = 16384, 1048576  # Excel's grid limits (bounds for A:A / 2:3 style references)
+_END_RE = re.compile(r"^([A-Za-z]{1,3})?(\d{1,7})?$")
+_COORD_RE = re.compile(r"^([A-Z]+)(\d+)$")
+
+
+def _split_sheet(ref: str) -> tuple[str | None, str]:
+    """Split ``Sheet!A1``, ``'My Sheet'!A1:B2`` into (sheet name or None, address part)."""
+    if ref.startswith("'"):
+        i = 1
+        while i < len(ref):
+            if ref[i] == "'":
+                if i + 1 < len(ref) and ref[i + 1] == "'":  # escaped quote
+                    i += 2
+                    continue
+                break
+            i += 1
+        if i + 1 < len(ref) and ref[i + 1] == "!":
+            return ref[1:i].replace("''", "'"), ref[i + 2:]
+        return None, ref
+    if "!" in ref:
+        sheet, rest = ref.split("!", 1)
+        return sheet, rest
+    return None, ref
+
+
+def _parse_bounds(address: str) -> tuple[int, int, int, int] | None:
+    """(col_lo, col_hi, row_lo, row_hi) for ``A1``, ``A1:B5``, ``A:A`` or ``2:3``; None if not an address."""
+    parts = address.replace("$", "").split(":")
+    if len(parts) == 1:
+        parts = parts * 2
+    if len(parts) != 2:
+        return None
+    cols: list[int] = []
+    rows: list[int] = []
+    for part in parts:
+        m = _END_RE.match(part.split("!")[-1])  # tolerate Sheet1!A1:Sheet1!B2
+        if not m or not (m.group(1) or m.group(2)):
+            return None
+        try:
+            if m.group(1):
+                cols.append(column_index_from_string(m.group(1).upper()))
+        except ValueError:
+            return None
+        if m.group(2):
+            rows.append(int(m.group(2)))
+    col_lo, col_hi = (min(cols), max(cols)) if cols else (1, MAX_COL)
+    row_lo, row_hi = (min(rows), max(rows)) if rows else (1, MAX_ROW)
+    return col_lo, col_hi, row_lo, row_hi
 
 
 @dataclass
@@ -51,8 +99,10 @@ class DependencyGraph:
 
     def _build(self):
         """Build the dependency graph from all formulas in the model."""
-        # First, create nodes for all cells
+        # First, create nodes for all cells (and remember each cell's numeric coordinates)
+        self._coords: dict[str, dict[str, tuple[int, int]]] = {}
         for sheet_name, sheet in self.model.sheets.items():
+            coords = {}
             for ref, cell in sheet.cells.items():
                 key = self._key(sheet_name, ref)
                 self.nodes[key] = DependencyNode(
@@ -61,49 +111,64 @@ class DependencyGraph:
                     formula=cell.formula,
                     value=cell.value,
                 )
+                m = _COORD_RE.match(ref)
+                if m:
+                    coords[ref] = (column_index_from_string(m.group(1)), int(m.group(2)))
+            self._coords[sheet_name] = coords
 
-        # Then, add dependencies from formulas
+        # Then, add dependencies from formulas. A range such as SUM(A1:A5) depends on
+        # EVERY cell inside it, not just the first one.
         for sheet_name, sheet in self.model.sheets.items():
             for ref, cell in sheet.cells.items():
                 if not cell.formula:
                     continue
                 key = self._key(sheet_name, ref)
-                deps = extract_dependencies(cell.formula)
-                for dep in deps:
-                    # Resolve dependency to a node key
-                    dep_key = self._resolve_dep(dep, sheet_name)
-                    if dep_key and dep_key in self.nodes:
-                        self.nodes[key].dependencies.add(dep_key)
-                        self.nodes[dep_key].dependents.add(key)
+                for dep in extract_references(cell.formula):
+                    for dep_key in self._resolve_reference(dep, sheet_name):
+                        if dep_key != key and dep_key in self.nodes:
+                            self.nodes[key].dependencies.add(dep_key)
+                            self.nodes[dep_key].dependents.add(key)
 
-    def _resolve_dep(self, dep: str, current_sheet: str) -> str | None:
-        """Resolve a dependency reference to a node key."""
-        # Handle sheet-qualified references like Sheet1!A1
-        if "!" in dep:
-            parts = dep.split("!", 1)
-            sheet_name = parts[0]
-            ref = parts[1].replace("$", "")
-            if sheet_name in self.model.sheets:
-                return self._key(sheet_name, ref)
-            return None
+    def _resolve_reference(self, ref: str, current_sheet: str, _depth: int = 0) -> list[str]:
+        """Resolve a formula operand to the node keys of every existing cell it covers.
 
-        # Handle range references like A1:A10 - use first cell
-        if ":" in dep:
-            dep = dep.split(":")[0]
+        Handles A1, A1:B5, A:A, 2:3, Sheet!A1, 'My Sheet'!A1:B5 and defined names.
+        Unqualified references mean the formula's own sheet.
+        """
+        sheet_name, address = _split_sheet(ref)
+        target = sheet_name if sheet_name is not None else current_sheet
 
-        ref = dep.replace("$", "")
-        # Try current sheet first
-        key = self._key(current_sheet, ref)
-        if key in self.nodes:
-            return key
+        bounds = _parse_bounds(address)
+        if bounds is None:
+            # Not an address: maybe a defined name (sheet-scoped names are stored as "Sheet!Name")
+            if _depth >= 3:
+                return []
+            for name in (f"{current_sheet}!{ref}", ref):
+                named = self.model.named_ranges.get(name)
+                if named is not None:
+                    return self._resolve_reference(named.ref, current_sheet, _depth + 1)
+            return []
 
-        # Try all sheets
-        for sheet_name in self.model.sheets:
-            key = self._key(sheet_name, ref)
-            if key in self.nodes:
-                return key
+        if target not in self.model.sheets:
+            return []
+        col_lo, col_hi, row_lo, row_hi = bounds
+        coords = self._coords[target]
+        area = (col_hi - col_lo + 1) * (row_hi - row_lo + 1)
 
-        return None
+        keys = []
+        if area <= len(coords):
+            # small range: enumerate addresses
+            for row in range(row_lo, row_hi + 1):
+                for col in range(col_lo, col_hi + 1):
+                    addr = f"{get_column_letter(col)}{row}"
+                    if addr in coords:
+                        keys.append(self._key(target, addr))
+        else:
+            # huge range (A:A): scan the cells that actually exist
+            for addr, (col, row) in coords.items():
+                if col_lo <= col <= col_hi and row_lo <= row <= row_hi:
+                    keys.append(self._key(target, addr))
+        return keys
 
     def get_dependents(self, sheet: str, ref: str, transitive: bool = True) -> list[str]:
         """Get all cells that depend on the given cell.

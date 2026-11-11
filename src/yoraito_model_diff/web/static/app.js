@@ -80,9 +80,11 @@ function renderResults(data) {
     // Sheets info
     const sheetsInfo = document.getElementById('sheets-info');
     let sheetsHtml = '<h4>Sheets</h4>';
-    if (data.sheets.added.length) sheetsHtml += '<p><strong>Added:</strong> ' + data.sheets.added.join(', ') + '</p>';
-    if (data.sheets.removed.length) sheetsHtml += '<p><strong>Removed:</strong> ' + data.sheets.removed.join(', ') + '</p>';
-    if (data.sheets.unchanged.length) sheetsHtml += '<p><strong>Unchanged:</strong> ' + data.sheets.unchanged.join(', ') + '</p>';
+    const list = names => names.map(escapeHtml).join(', ');
+    if (data.sheets.added.length) sheetsHtml += '<p><strong>Added:</strong> ' + list(data.sheets.added) + '</p>';
+    if (data.sheets.removed.length) sheetsHtml += '<p><strong>Removed:</strong> ' + list(data.sheets.removed) + '</p>';
+    if ((data.sheets.renamed || []).length) sheetsHtml += '<p><strong>Renamed:</strong> ' + data.sheets.renamed.map(r => escapeHtml(r.old) + ' → ' + escapeHtml(r.new)).join(', ') + '</p>';
+    if (data.sheets.unchanged.length) sheetsHtml += '<p><strong>Unchanged:</strong> ' + list(data.sheets.unchanged) + '</p>';
     sheetsInfo.innerHTML = sheetsHtml;
 
     // Named ranges
@@ -90,9 +92,9 @@ function renderResults(data) {
     let nrHtml = '';
     if (data.named_ranges.added.length || data.named_ranges.removed.length || data.named_ranges.changed.length) {
         nrHtml = '<h4>Named Ranges</h4>';
-        data.named_ranges.added.forEach(n => nrHtml += '<p class="added">+ ' + n + '</p>');
-        data.named_ranges.removed.forEach(n => nrHtml += '<p class="removed">- ' + n + '</p>');
-        data.named_ranges.changed.forEach(c => nrHtml += '<p class="changed">~ ' + c.name + ': ' + c.old_ref + ' → ' + c.new_ref + '</p>');
+        data.named_ranges.added.forEach(n => nrHtml += '<p class="added">+ ' + escapeHtml(n) + '</p>');
+        data.named_ranges.removed.forEach(n => nrHtml += '<p class="removed">- ' + escapeHtml(n) + '</p>');
+        data.named_ranges.changed.forEach(c => nrHtml += '<p class="changed">~ ' + escapeHtml(c.name) + ': ' + escapeHtml(c.old_ref) + ' → ' + escapeHtml(c.new_ref) + '</p>');
     }
     nr.innerHTML = nrHtml;
 
@@ -106,9 +108,9 @@ function renderTable(changes) {
         const tr = document.createElement('tr');
         tr.className = c.type.replace('_', '-');
         tr.innerHTML = `
-            <td>${c.sheet}</td>
-            <td class="cell-ref">${c.cell}</td>
-            <td>${c.type}</td>
+            <td>${escapeHtml(c.sheet)}</td>
+            <td class="cell-ref">${escapeHtml(c.cell)}</td>
+            <td>${escapeHtml(c.type)}</td>
             <td>${escapeHtml(String(c.old_value ?? ''))}</td>
             <td>${escapeHtml(String(c.new_value ?? ''))}</td>
         `;

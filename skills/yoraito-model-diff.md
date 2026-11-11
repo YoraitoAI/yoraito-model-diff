@@ -15,56 +15,56 @@ description: Diff two Excel/CSV financial models and show what changed (formulas
 
 ## Available MCP Tools
 
-### modeldiff.compare
+### modeldiff_compare
 Diff two models. Returns JSON with summary and all changes.
 
 ```
-modeldiff.compare(file_a="model_v1.xlsx", file_b="model_v2.xlsx")
+modeldiff_compare(file_a="model_v1.xlsx", file_b="model_v2.xlsx")
 ```
 
-### modeldiff.summary
+### modeldiff_summary
 Get human-readable summary. Set ai=true for AI-powered explanation.
 
 ```
-modeldiff.summary(file_a="model_v1.xlsx", file_b="model_v2.xlsx", ai=true)
+modeldiff_summary(file_a="model_v1.xlsx", file_b="model_v2.xlsx", ai=true)
 ```
 
-### modeldiff.impact
+### modeldiff_impact
 Get downstream impact of a changed cell.
 
 ```
-modeldiff.impact(file_a="v1.xlsx", file_b="v2.xlsx", sheet="Revenue", cell="B12")
+modeldiff_impact(file_a="v1.xlsx", file_b="v2.xlsx", sheet="Revenue", cell="B12")
 ```
 
-### modeldiff.export
+### modeldiff_export
 Export diff report to file.
 
 ```
-modeldiff.export(file_a="v1.xlsx", file_b="v2.xlsx", format="markdown", output_path="diff.md")
+modeldiff_export(file_a="v1.xlsx", file_b="v2.xlsx", format="markdown", output_path="diff.md")
 ```
 
-### modeldiff.version
+### modeldiff_version
 Save a model version for tracking.
 
 ```
-modeldiff.version(file_path="model.xlsx", message="Q3 update", author="analyst")
+modeldiff_version(file_path="model.xlsx", message="Q3 update", author="analyst")
 ```
 
-### modeldiff.rollback
+### modeldiff_rollback
 Rollback to a previous version.
 
 ```
-modeldiff.rollback(file_path="model.xlsx", version_id="v20261110-abc123")
+modeldiff_rollback(file_path="model.xlsx", version_id="v20261110-abc123")
 ```
 
 ## Workflow
 
-1. **Compare**: Start with `modeldiff.compare` to see what changed
-2. **Summarize**: Use `modeldiff.summary` with `ai=true` for plain-English explanation
-3. **Impact**: For important changes, use `modeldiff.impact` to see downstream effects
-4. **Export**: Use `modeldiff.export` to generate a report for stakeholders
-5. **Version**: Use `modeldiff.version` to save a snapshot before making changes
-6. **Rollback**: Use `modeldiff.rollback` if changes need to be reverted
+1. **Compare**: Start with `modeldiff_compare` to see what changed
+2. **Summarize**: Use `modeldiff_summary` with `ai=true` for plain-English explanation
+3. **Impact**: For important changes, use `modeldiff_impact` to see downstream effects
+4. **Export**: Use `modeldiff_export` to generate a report for stakeholders
+5. **Version**: Use `modeldiff_version` to save a snapshot before making changes
+6. **Rollback**: Use `modeldiff_rollback` if changes need to be reverted
 
 ## CLI Usage
 

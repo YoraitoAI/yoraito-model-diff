@@ -54,7 +54,7 @@ def _file_hash(path: Path) -> str:
 
 
 def parse_excel(path: Path) -> Model:
-    """Parse an Excel file (.xlsx or .xls) into a Model."""
+    """Parse an Excel file (.xlsx) into a Model."""
     wb = openpyxl.load_workbook(path, data_only=False)
     model = Model(file_path=str(path), file_hash=_file_hash(path))
 
@@ -106,6 +106,15 @@ def parse_excel(path: Path) -> Model:
 
         model.sheets[ws.title] = sheet
 
+        # Sheet-scoped defined names (workbook-scoped ones were read above).
+        # Stored as "Sheet!Name" so they cannot collide with workbook-level names.
+        for local_name, local_dn in ws.defined_names.items():
+            try:
+                model.named_ranges[f"{ws.title}!{local_name}"] = NamedRange(
+                    name=local_name, ref=local_dn.attr_text.replace("$", ""), scope=ws.title)
+            except Exception:
+                pass
+
     return model
 
 
@@ -143,7 +152,12 @@ def parse_file(path: Path) -> Model:
     path = Path(path)
     suffix = path.suffix.lower()
 
-    if suffix in (".xlsx", ".xls"):
+    if suffix == ".xls":
+        raise ValueError(
+            "Legacy .xls files are not supported. Open the file in Excel and use "
+            "Save As -> Excel Workbook (.xlsx), then compare the .xlsx."
+        )
+    if suffix == ".xlsx":
         return parse_excel(path)
     elif suffix == ".csv":
         return parse_csv(path)
