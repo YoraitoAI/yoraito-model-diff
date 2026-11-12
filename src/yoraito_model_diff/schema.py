@@ -67,6 +67,13 @@ class SheetsSection(_Model):
     unchanged: list[str] = []
 
 
+class SheetHeader(_Model):
+    sheet: str
+    row_a: Optional[int] = Field(default=None, description="Header row detected in the 'before' sheet (1-based); "
+                                 "null when none was found with confidence.")
+    row_b: Optional[int] = Field(default=None, description="Header row detected in the 'after' sheet.")
+
+
 class NamedRangeChange(_Model):
     name: str
     old_ref: str
@@ -206,5 +213,8 @@ class DiffReport(_Model):
     value_effects: list[ValueEffect] = []
     impact: list[Impact] = []
     checks: list[Check] = []
+    headers: list[SheetHeader] = Field(
+        default=[], description="Header row detected per compared sheet; columns are matched by these headers "
+                                "(forgiving of case, spacing and punctuation). Only sheets with a detected header.")
     review: Optional[Review] = Field(default=None, description="Present when the result is under review or signed off.")
     warnings: list[str] = Field(default=[], description="Plain-language notices about the data or the result.")

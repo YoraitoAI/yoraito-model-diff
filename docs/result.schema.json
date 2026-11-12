@@ -691,6 +691,46 @@
       "title": "Review",
       "type": "object"
     },
+    "SheetHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "row_a": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Header row detected in the 'before' sheet (1-based); null when none was found with confidence.",
+          "title": "Row A"
+        },
+        "row_b": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Header row detected in the 'after' sheet.",
+          "title": "Row B"
+        }
+      },
+      "required": [
+        "sheet"
+      ],
+      "title": "SheetHeader",
+      "type": "object"
+    },
     "SheetsSection": {
       "additionalProperties": false,
       "properties": {
@@ -1041,6 +1081,15 @@
         "$ref": "#/$defs/Check"
       },
       "title": "Checks",
+      "type": "array"
+    },
+    "headers": {
+      "default": [],
+      "description": "Header row detected per compared sheet; columns are matched by these headers (forgiving of case, spacing and punctuation). Only sheets with a detected header.",
+      "items": {
+        "$ref": "#/$defs/SheetHeader"
+      },
+      "title": "Headers",
       "type": "array"
     },
     "review": {

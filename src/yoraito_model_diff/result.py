@@ -15,6 +15,7 @@ from openpyxl.utils import get_column_letter
 from yoraito_model_diff import __version__
 from yoraito_model_diff.checks import run_checks
 from yoraito_model_diff.diff import CellChange, DiffResult, diff_models
+from yoraito_model_diff.headers import sheet_header
 from yoraito_model_diff.impact import analyze_impact_from_diff
 from yoraito_model_diff.parser import Model, parse_file, ref_to_row_col
 from yoraito_model_diff.schema import (
@@ -28,6 +29,7 @@ from yoraito_model_diff.schema import (
     NamedRangeChange,
     NamedRangesSection,
     RenamedSheet,
+    SheetHeader,
     SheetsSection,
     PreviewCell,
     StructuralChange,
@@ -254,6 +256,7 @@ def build_diff_report(
                                    old_value=_scalar(e.old_value), new_value=_scalar(e.new_value)))
 
     checks = run_checks(model_a, model_b, diff)
+    headers = _headers(model_a, model_b, diff)
     file_a, file_b = _file_info(model_a, name_a), _file_info(model_b, name_b)
     return DiffReport(
         engine_version=__version__,
@@ -288,8 +291,20 @@ def build_diff_report(
         value_effects=effects,
         impact=impact,
         checks=checks,
+        headers=headers,
         warnings=_value_warnings(file_a, file_b),
     )
+
+
+def _headers(model_a: Model, model_b: Model, diff: DiffResult) -> list[SheetHeader]:
+    """The header row detected on each compared sheet (same-name sheets, then renamed ones)."""
+    pairs = [(name, name) for name in diff.sheets_unchanged] + list(diff.sheets_renamed)
+    out = []
+    for old, new in pairs:
+        ha, hb = sheet_header(model_a.sheets[old]), sheet_header(model_b.sheets[new])
+        if ha is not None or hb is not None:
+            out.append(SheetHeader(sheet=new, row_a=ha.row if ha else None, row_b=hb.row if hb else None))
+    return out
 
 
 def compare_models(

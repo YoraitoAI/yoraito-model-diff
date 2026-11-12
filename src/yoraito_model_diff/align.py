@@ -26,6 +26,7 @@ from difflib import SequenceMatcher
 from typing import Any, Callable, Iterable
 
 from yoraito_model_diff.formula import to_r1c1
+from yoraito_model_diff.headers import normalize_label, sheet_header
 from yoraito_model_diff.parser import Cell, Sheet
 
 
@@ -284,7 +285,8 @@ def _row_items(sheet: Sheet, sigs: dict[str, tuple]) -> list[tuple[int, tuple, A
     for r in sorted(by_row):
         cells = sorted(by_row[r], key=lambda x: x[0])
         signature = tuple(sigs[cell.ref] for c, cell in cells)
-        label = next((cell.value for _, cell in cells if not cell.formula and isinstance(cell.value, str)), None)
+        label = normalize_label(
+            next((cell.value for _, cell in cells if not cell.formula and isinstance(cell.value, str)), None))
         items.append((r, signature, label))
     return items
 
@@ -297,12 +299,18 @@ def _col_items(sheet: Sheet, line_id: Callable[[int], int | None], sigs: dict[st
         rid = line_id(r)
         if rid is not None:
             by_col[c].append((rid, r, cell))
+    header = sheet_header(sheet)
     items = []
     for c in sorted(by_col):
         cells = sorted(by_col[c], key=lambda x: x[0])
         signature = tuple((rid, sigs[cell.ref]) for rid, r, cell in cells)
-        first = cells[0][2]
-        label = first.value if not first.formula and isinstance(first.value, (str, int, float)) else None
+        if header is not None:
+            # The detected header row names the column, wherever that row sits in this version.
+            label = header.labels.get(c)
+        else:
+            first = cells[0][2]
+            label = normalize_label(
+                first.value if not first.formula and isinstance(first.value, (str, int, float)) else None)
         items.append((c, signature, label))
     return items
 

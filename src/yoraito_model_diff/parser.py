@@ -20,6 +20,7 @@ from yoraito_model_diff.errors import (
     ModelDiffError,
     UnsupportedFile,
 )
+from yoraito_model_diff.headers import MAX_SCAN_ROWS
 from yoraito_model_diff.limits import CellCounter, Deadline, Limits, preflight_file
 from yoraito_model_diff.log import get_logger
 
@@ -78,6 +79,10 @@ class Sheet:
     hidden: bool = False
     formula_cells: int = 0
     formulas_with_values: int = 0  # formula cells that carry a saved value
+    # Formatting of the first rows, for header detection: {row: (any cell bold, any cell filled)}.
+    row_style: dict[int, tuple[bool, bool]] = field(default_factory=dict, repr=False, compare=False)
+    header: Any = field(default=None, init=False, repr=False, compare=False)  # headers.HeaderInfo | None
+    header_done: bool = field(default=False, init=False, repr=False, compare=False)
 
 
 @dataclass
@@ -143,6 +148,19 @@ def _read_names(wb, model: Model) -> None:
             pass  # unresolvable names (e.g. #REF!) are skipped
 
 
+def _note_row_style(sheet: Sheet, cell) -> None:
+    """Remember whether any cell of one of the first rows is bold or filled (a header-detection signal)."""
+    try:
+        bold = bool(cell.font and cell.font.bold)
+        color = cell.fill.fgColor.rgb if cell.fill and cell.fill.fgColor is not None else None
+        filled = isinstance(color, str) and color not in ("00000000", "FFFFFFFF")
+    except Exception:  # an empty/placeholder cell, or a theme colour: no signal
+        return
+    if bold or filled:
+        old_bold, old_fill = sheet.row_style.get(cell.row, (False, False))
+        sheet.row_style[cell.row] = (old_bold or bold, old_fill or filled)
+
+
 def _read_sheet(ws, model: Model, counter: CellCounter, deadline: Deadline) -> Sheet:
     """Stream one worksheet (formulas as written) into a Sheet."""
     sheet = Sheet(name=ws.title, hidden=ws.sheet_state != "visible")
@@ -153,6 +171,9 @@ def _read_sheet(ws, model: Model, counter: CellCounter, deadline: Deadline) -> S
     for row in ws.iter_rows():
         for cell in row:
             value = cell.value
+            row_no = getattr(cell, "row", None)  # read-only mode yields row-less EmptyCell placeholders
+            if row_no is not None and row_no <= MAX_SCAN_ROWS:
+                _note_row_style(sheet, cell)
             if value is None:
                 continue
             counter.add()
