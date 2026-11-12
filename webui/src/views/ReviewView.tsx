@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, Change, ChangeGroup, Decision, DiffReport } from "../api";
+import { api, Change, ChangeGroup, Decision, DiffReport, PreviewCell } from "../api";
 
 interface Props {
   reviewId: string;
@@ -141,6 +141,15 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
         </div>
       </div>
 
+      {report.headers.length > 0 && (
+        <div className="header-note">
+          Columns matched by header row:{" "}
+          {report.headers
+            .map((h) => `${h.sheet} (before: ${h.row_a ? `row ${h.row_a}` : "none found"}, after: ${h.row_b ? `row ${h.row_b}` : "none found"})`)
+            .join(" · ")}
+        </div>
+      )}
+
       <div className="review-body">
         <div className="group-list">
           <div className="list-toolbar">
@@ -168,7 +177,7 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
                   </div>
                   <div className="group-sub">
                     {ev
-                      ? `${ev.sheet}: ${ev.count} ${ev.kind.split("_")[0]} at ${ev.index}` + (ev.preview.length ? ` · e.g. ${ev.preview[0]}` : "")
+                      ? `${ev.sheet}: ${ev.count} ${ev.kind.split("_")[0]} at ${ev.index}` + (ev.preview.length ? ` · e.g. ${previewText(ev.preview[0])}` : "")
                       : members
                           .slice(0, 3)
                           .map((m) => `${m.sheet}.${m.cell}: ${fmt(m.old_value)} → ${fmt(m.new_value)}`)
@@ -216,7 +225,7 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
               {selEvent.preview.slice(0, 4).map((p, i) => (
                 <div className="ba-row" key={i}>
                   <span className="ba-cell" />
-                  <span className="ba-old">{p}</span>
+                  <span className="ba-old">{previewText(p)}</span>
                 </div>
               ))}
             </div>
@@ -228,10 +237,11 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
               .map((i) => (
                 <div key={`${i.sheet}.${i.cell}`} className="impact-row">
                   <span className="impact-cell">{i.sheet}.{i.cell}</span>
-                  {i.dependents.slice(0, 3).map((dep, j) => (
+                  {i.all_dependents.slice(0, 3).map((dep, j) => (
                     <span key={j} className="impact-dep">{dep}</span>
                   ))}
-                  {i.dependents.length === 0 && <span className="impact-dep">no formulas read this cell</span>}
+                  {i.all_dependents.length > 3 && <span className="impact-dep">+{i.all_dependents.length - 3} more</span>}
+                  {i.all_dependents.length === 0 && <span className="impact-dep">no formulas read this cell</span>}
                 </div>
               ))
           ) : (
@@ -297,6 +307,10 @@ function badgeText(reason: string): string {
     cell_removed: "removed",
   };
   return map[reason] ?? reason;
+}
+
+function previewText(p: PreviewCell): string {
+  return `${p.cell}: ${fmt(p.formula ?? p.value)}`;
 }
 
 function fmt(v: unknown): string {

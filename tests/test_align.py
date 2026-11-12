@@ -186,3 +186,25 @@ def test_result_schema_carries_the_events(tmp_path):
     assert [(s.kind, s.index, s.count) for s in report.structure] == [("row_inserted", "1", 1)]
     assert report.structure[0].preview[0].cell == "A1"
     assert report.summary.total_changes == 1
+
+
+# ------------------------------------------- blank lines are reported where they are
+
+def test_content_row_and_blank_row_inserted_together_are_one_event(tmp_path):
+    # B has a new text row (2) and a new empty row (3) above the table. The blank row used to be reported
+    # at the first line of the gap (row 2) instead of row 3, so the same insertion showed up twice.
+    a = make_xlsx(tmp_path / "a.xlsx", {"A1": "Title", "A2": "Account", "B2": "Amount", "A3": "Rent", "B3": 1})
+    b = make_xlsx(tmp_path / "b.xlsx", {"A1": "Title", "A2": "Note", "A4": "Account", "B4": "Amount",
+                                        "A5": "Rent", "B5": 1})
+    report = compare_paths(a, b)
+    assert [(s.kind, s.index, s.count) for s in report.structure] == [("row_inserted", "2", 2)]
+    assert report.changes == []
+
+
+def test_blank_row_deleted_next_to_a_content_row_is_one_event(tmp_path):
+    a = make_xlsx(tmp_path / "a.xlsx", {"A1": "Title", "A2": "Note", "A4": "Account", "B4": "Amount",
+                                        "A5": "Rent", "B5": 1})
+    b = make_xlsx(tmp_path / "b.xlsx", {"A1": "Title", "A2": "Account", "B2": "Amount", "A3": "Rent", "B3": 1})
+    report = compare_paths(a, b)
+    assert [(s.kind, s.index, s.count) for s in report.structure] == [("row_deleted", "2", 2)]
+    assert report.changes == []

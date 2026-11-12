@@ -13,7 +13,7 @@ export interface Change {
   id: string;
   sheet: string;
   cell: string;
-  kind: string;
+  type: "added" | "removed" | "changed" | "format_changed";
   reason: string;
   severity: "high" | "medium" | "low";
   impact_count: number;
@@ -23,22 +23,31 @@ export interface Change {
   new_formula: string | null;
 }
 
+export interface PreviewCell {
+  cell: string;
+  value: string | number | boolean | null;
+  formula: string | null;
+}
+
 export interface StructuralChange {
   kind: string;
   sheet: string;
-  index: number;
+  index: string; // row number or column letter
+  from_index: string | null;
   count: number;
   affected_cells: number;
-  preview: string[];
+  blank: boolean;
+  range: string | null;
+  preview: PreviewCell[];
   severity: string;
 }
 
 export interface ChangeGroup {
   id: string;
-  kind: string;
+  kind: "row" | "single" | "event";
   sheet: string;
   label: string;
-  index: number;
+  index: string | null;
   change_ids: string[];
   event: number | null;
   severity: "high" | "medium" | "low";
@@ -72,7 +81,17 @@ export interface Review {
 export interface Impact {
   sheet: string;
   cell: string;
-  dependents: string[];
+  direct_dependents: string[];
+  all_dependents: string[];
+  impact_count: number;
+  is_high_impact: boolean;
+  impact_chain: string[][];
+}
+
+export interface SheetHeader {
+  sheet: string;
+  row_a: number | null;
+  row_b: number | null;
 }
 
 export interface DiffReport {
@@ -84,13 +103,14 @@ export interface DiffReport {
     high_impact: number;
     checks_failed: number;
   };
-  sheets: { added: string[]; removed: string[]; renamed: string[]; unchanged: string[] };
+  sheets: { added: string[]; removed: string[]; renamed: { old: string; new: string }[]; unchanged: string[] };
   changes: Change[];
   structure: StructuralChange[];
   groups: ChangeGroup[];
   value_effects: unknown[];
   impact: Impact[];
   checks: Check[];
+  headers: SheetHeader[];
   review: Review | null;
   warnings: string[];
 }
