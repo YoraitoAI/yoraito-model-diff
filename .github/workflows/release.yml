@@ -1,0 +1,114 @@
+name: Release (Windows program)
+
+# Builds the one-file Windows program that normal users download and double-click.
+#   * push a tag like v0.1.0-preview  -> builds, smoke-tests, and publishes a GitHub Release
+#   * Run workflow (manual)           -> builds and smoke-tests only; nothing is published
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Least privilege by default; only the release step below needs to write.
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.7"          # same uv that generated uv.lock
+  PYINSTALLER_VERSION: "6.19.0"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  windows:
+    name: Build, test and publish the Windows program
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write           # create the GitHub Release (tag builds only)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install exactly what the lockfile says (web UI and PDF export only)
+        run: uv sync --locked --extra web --extra pdf
+
+      - name: Install the packager
+        run: uv pip install "pyinstaller==$env:PYINSTALLER_VERSION"
+
+      - name: Build the program
+        run: uv run --no-sync python build_installer.py --out dist
+
+      - name: Smoke test the program we just built
+        shell: pwsh
+        run: |
+          $env:YORAITO_NO_BROWSER = "1"
+          $env:YORAITO_PORT = "17890"
+          $proc = Start-Process -FilePath "dist\yoraito-model-diff.exe" -PassThru -WindowStyle Hidden
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 90; $i++) {
+              try {
+                $r = Invoke-RestMethod -Uri "http://127.0.0.1:17890/api/health" -TimeoutSec 2
+                if ($r.status -eq "ok") { $up = $true; break }
+              } catch { }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $up) { throw "The program did not start within 90 seconds." }
+
+            $page = Invoke-WebRequest -Uri "http://127.0.0.1:17890/" -UseBasicParsing
+            if ($page.Content -notmatch "<title>model-diff</title>") { throw "The web page was not served." }
+
+            curl.exe -s -X POST "http://127.0.0.1:17890/api/diff" `
+              -F "file_a=@testing/header_v1.xlsx" -F "file_b=@testing/header_v2.xlsx" -o diff.json
+            $d = Get-Content diff.json -Raw | ConvertFrom-Json
+            if ($d.summary.total_changes -ne 7) { throw "Expected 7 changes, got $($d.summary.total_changes)." }
+            if ($d.headers.Count -ne 1) { throw "Header detection did not run." }
+
+            curl.exe -s -X POST "http://127.0.0.1:17890/api/export/pdf" `
+              -F "file_a=@testing/header_v1.xlsx" -F "file_b=@testing/header_v2.xlsx" -o report.pdf
+            $head = [System.IO.File]::ReadAllBytes("report.pdf")[0..4]
+            if (($head -join ",") -ne "37,80,68,70,45") {   # the bytes of "%PDF-"
+              throw "PDF export did not produce a PDF."
+            }
+            Write-Host "Smoke test passed."
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          }
+
+      - name: Name the file and write its checksum
+        shell: pwsh
+        run: |
+          Move-Item dist\yoraito-model-diff.exe dist\yoraito-model-diff-windows-x64.exe
+          $hash = (Get-FileHash dist\yoraito-model-diff-windows-x64.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  yoraito-model-diff-windows-x64.exe" | Set-Content -Encoding ascii dist\yoraito-model-diff-windows-x64.exe.sha256
+          Write-Host "SHA256 $hash"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: yoraito-model-diff-windows-x64
+          path: |
+            dist/yoraito-model-diff-windows-x64.exe
+            dist/yoraito-model-diff-windows-x64.exe.sha256
+          if-no-files-found: error
+
+      - name: Publish the GitHub Release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $files = "dist\yoraito-model-diff-windows-x64.exe", "dist\yoraito-model-diff-windows-x64.exe.sha256"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $files --clobber
+          } else {
+            $notes = "Windows program: download yoraito-model-diff-windows-x64.exe and double-click it. " +
+                     "No Python needed. Windows may show a blue 'Windows protected your PC' screen because the " +
+                     "program is not code-signed yet: click 'More info', then 'Run anyway'. " +
+                     "Check the download against the .sha256 file if you like. See docs/INSTALL_WINDOWS.md."
+            gh release create $env:TAG $files --title "yoraito-model-diff $env:TAG" --notes $notes --prerelease
+          }

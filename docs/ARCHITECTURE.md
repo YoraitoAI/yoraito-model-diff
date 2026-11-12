@@ -92,14 +92,24 @@ What the platform does **not** do today:
 - The signature is tamper evidence, not a PKI signature.
 - AI is opt-in (`YORAITO_AI_PROVIDER`), shows what would be sent, and its output is audited against the diff.
 
+## 6b. Distribution
+
+- Developers: install from source (`pip install -e ".[dev]"`); not on PyPI yet.
+- Non-developers on Windows: a one-file program (`installer_entry.py` + PyInstaller, `build_installer.py`),
+  built, smoke-tested and attached to a GitHub Release by `.github/workflows/release.yml` when a `v*` tag is
+  pushed. Guide: `docs/INSTALL_WINDOWS.md`. Unsigned for now (SmartScreen warns once). It bundles the web UI and
+  PDF export; AI providers and authenticated Google Sheets are left out. macOS and Linux builds are not done.
+
 ## 7. Quality evidence
 
-- 337 automated tests, run on Windows locally. The CI matrix is configured for Linux, macOS and Windows on
+- 346 automated tests, run on Windows locally. The CI matrix is configured for Linux, macOS and Windows on
   Python 3.11-3.13; check the PR's checks for those results.
 - Benchmark `scripts/benchmark.py`: 20,000 rows × 20 columns, 10 edits and 1 inserted row yields exactly
   those 11 changes (about 30 s end to end on a developer laptop; budget is load-calibrated).
 - Header detector stress-tested on 3,000 random hostile sheets (no failures).
 - Browser flow verified with a real Chrome: upload → compare → decide → sign → verify, no console errors.
+- The Windows program was built and run from an unrelated folder: UI, diff, review, all four exports, the
+  browser flow, busy-port and second-copy handling.
 - Realistic test data: `scripts/make_realistic_models.py` (Faker, dev-only) writes a five-sheet model in two
   versions plus an answer key (`testing/realistic/EXPECTED_CHANGES.md`).
 
