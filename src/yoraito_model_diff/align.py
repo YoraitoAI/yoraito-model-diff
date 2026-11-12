@@ -232,6 +232,8 @@ def align_axis(a_items: list[tuple[int, Any, Any]], b_items: list[tuple[int, Any
     last_b = b_items[-1][0] if b_items else 0
     blank_inserted, blank_deleted = [], []
     prev_a = prev_b = 0
+    content_a = set(matched_a_lines) | set(deleted) | set(moved_out_lines)
+    content_b = set(matched_b_lines) | set(inserted) | set(moved_in_lines)
 
     def between(lines: list[int], lo: int, hi: int) -> int:
         return bisect_left(lines, hi) - bisect_right(lines, lo)
@@ -241,14 +243,38 @@ def align_axis(a_items: list[tuple[int, Any, Any]], b_items: list[tuple[int, Any
         b_blank = (b2 - prev_b - 1) - between(matched_b_lines, prev_b, b2) - between(inserted, prev_b, b2)
         extra_b = b_blank - a_blank - between(deleted, prev_a, a2) - between(moved_out_lines, prev_a, a2)
         extra_a = a_blank - b_blank - between(inserted, prev_b, b2) - between(moved_in_lines, prev_b, b2)
+        # Report the blank lines where they are: the first lines of the gap that hold no cells, not the
+        # first line of the gap (which may be a real inserted/deleted row, so the two events collided).
         if extra_b > 0:
-            blank_inserted.append((prev_b + 1, extra_b))
+            blank_inserted += _blank_lines(prev_b, b2, extra_b, content_b)
         elif extra_a > 0:
-            blank_deleted.append((prev_a + 1, extra_a))
+            blank_deleted += _blank_lines(prev_a, a2, extra_a, content_a)
         prev_a, prev_b = a2, b2
 
     return AxisAlignment(pairs=all_pairs, inserted=inserted, deleted=deleted, moved=moved,
                          blank_inserted=blank_inserted, blank_deleted=blank_deleted, anchors=anchors)
+
+
+def _blank_lines(prev: int, nxt: int, count: int, content: set[int]) -> list[tuple[int, int]]:
+    """The first ``count`` lines strictly between ``prev`` and ``nxt`` that hold no cells, as (start, length) runs."""
+    runs: list[list[int]] = []
+    for line in range(prev + 1, nxt):
+        if len(runs) and sum(r[1] for r in runs) >= count:
+            break
+        if line in content:
+            continue
+        if runs and runs[-1][0] + runs[-1][1] == line:
+            runs[-1][1] += 1
+        else:
+            runs.append([line, 1])
+    out, left = [], count
+    for start, length in runs:
+        take = min(length, left)
+        out.append((start, take))
+        left -= take
+        if left <= 0:
+            break
+    return out
 
 
 @dataclass

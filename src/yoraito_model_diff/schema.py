@@ -140,12 +140,19 @@ class StructuralChange(_Model):
 class ChangeGroup(_Model):
     """Changes that belong together for review: one row with several edits, or one structural event."""
     id: str = Field(description="Stable within one result: g1, g2, ...")
-    kind: Literal["row", "single", "event"]
+    kind: Literal["row", "single", "event", "sheet"]
     sheet: str
-    label: str = Field(description="What the group is, in one line ('Row 5', 'B7', 'Rows 10-12 inserted').")
+    label: str = Field(description="What the group is, in one line ('Row 5', 'B7', 'Rows 10-12 inserted', "
+                                   "\"Sheet 'Scenarios' added\").")
     index: Optional[str] = Field(default=None, description="Row number / column letter when kind is row.")
     change_ids: list[str] = Field(default=[], description="Change ids in this group (empty for an event group).")
     event: Optional[int] = Field(default=None, description="0-based position in 'structure' for an event group.")
+    sheet_change: Optional[Literal["added", "removed", "renamed"]] = Field(
+        default=None, description="Set for a sheet group: what happened to the whole sheet.")
+    cells: int = Field(default=0, description="Sheet group: non-empty cells in the sheet that was added or removed.")
+    preview: list[PreviewCell] = Field(
+        default=[], description="Sheet group: the first cells of an added or removed sheet, so the reviewer sees "
+                                "what is in it and not only its name.")
     severity: Severity = "low"
 
 

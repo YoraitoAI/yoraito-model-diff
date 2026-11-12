@@ -12,3 +12,9 @@ node_modules/
 *.duckdb
 .env
 !src/yoraito_model_diff/web/static/dist/
+
+# Review store: signed reviews and decisions about real financial models. Never commit these.
+reviews.db
+reviews.db.wal
+*.db
+*.db.wal

@@ -97,6 +97,9 @@ h2 { font-size: 15px; margin: 24px 0 8px; }
 .options-sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
 .checkbox-row { display: block; padding: 4px 0; }
 .checkbox-row.muted { color: var(--muted); }
+.sheet-tag { font-size: 11px; font-weight: 600; color: var(--muted); background: #eef2f7; border-radius: 4px; padding: 1px 6px; margin-right: 6px; }
+.header-note { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+.option-note { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #eef2f7; color: var(--muted); font-size: 11px; }
 
 .primary-btn {
   background: var(--blue);

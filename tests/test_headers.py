@@ -315,3 +315,65 @@ def test_detection_is_fast_on_a_large_sheet():
     info = detect_header(sheet)
     assert info is not None and info.row == 1
     assert time.perf_counter() - start < 3.0  # was 0.27 s for 400k cells; generous for slow CI runners
+
+
+# ----------------------------------------------------------------------------- several sheets
+
+def _workbook(path: Path, sheets) -> Path:
+    wb = openpyxl.Workbook()
+    del wb[wb.active.title]
+    for name, grid in sheets:
+        ws = wb.create_sheet(name)
+        for r, row in enumerate(grid, 1):
+            for c, value in enumerate(row, 1):
+                if value is not None:
+                    ws.cell(r, c, value)
+    wb.save(path)
+    return path
+
+
+def test_each_sheet_gets_its_own_header_row_and_edits_land_on_the_right_sheet(tmp_path):
+    a = _workbook(tmp_path / "a.xlsx", [
+        ("P&L", [["Acme"], ["USD"], ["Account", "FY24", "FY25"], ["Revenue", 100, 110], ["Cost", 40, 44]]),
+        ("Assumptions", [["Driver", "Value", "Notes"], ["Growth", 0.05, "base"], ["Tax", 0.2, "flat"]]),
+        ("Scratch", [["Revenue 2025", 1000], ["Cost 2025", 400]]),            # no header at all
+        ("Old name", [["Region", "Segment", "Pipeline"], ["EMEA", "Large", 120], ["APAC", "Small", 80]]),
+    ])
+    b = _workbook(tmp_path / "b.xlsx", [
+        ("P&L", [["Acme"], ["USD"], ["Note"], ["Account", "Owner", "FY24", "FY25"],
+                 ["Revenue", "Ann", 100, 115], ["Cost", "Bob", 40, 44]]),
+        ("Assumptions", [["Driver", "Value", "Notes"], ["Growth", 0.06, "base"], ["Tax", 0.2, "flat"]]),
+        ("Scratch", [["Revenue 2025", 1100], ["Cost 2025", 400]]),
+        ("New name", [["Region", "Segment", "Pipeline"], ["EMEA", "Large", 130], ["APAC", "Small", 80]]),
+        ("Brand new", [["Item", "Qty"], ["x", 1]]),
+    ])
+    report = compare_paths(a, b)
+    assert [(h.sheet, h.row_a, h.row_b) for h in report.headers] == [
+        ("P&L", 3, 4), ("Assumptions", 1, 1), ("New name", 1, 1)]          # Scratch has none: not listed
+    assert [(s.sheet, s.kind, s.index) for s in report.structure] == [
+        ("P&L", "row_inserted", "3"), ("P&L", "column_inserted", "B")]
+    assert sorted((c.sheet, c.cell) for c in report.changes) == [
+        ("Assumptions", "B2"), ("New name", "C2"), ("P&L", "D5"), ("Scratch", "B1")]
+    assert report.sheets.added == ["Brand new"]
+    assert [(r.old, r.new) for r in report.sheets.renamed] == [("Old name", "New name")]
+
+
+def test_renamed_sheet_is_recognised_even_when_rows_were_added_and_deleted_too(tmp_path):
+    # Detection used to compare cell addresses only: deleting one row shifts everything below it, so the
+    # similarity collapsed and "Headcount -> Staff" was reported as one sheet removed and another added.
+    people = [[f"E{1000 + i}", f"Person {i}", "Eng", 50000 + i] for i in range(20)]
+    a = _workbook(tmp_path / "a.xlsx", [("Headcount", [["Employee ID", "Name", "Dept", "Salary"]] + people)])
+    changed = [p for i, p in enumerate(people) if i != 3] + [["E2001", "New Hire", "Eng", 90000]]
+    changed[6] = changed[6][:3] + [99999]
+    b = _workbook(tmp_path / "b.xlsx", [("Staff", [["Employee ID", "Name", "Dept", "Salary"]] + changed)])
+    report = compare_paths(a, b)
+    assert [(r.old, r.new) for r in report.sheets.renamed] == [("Headcount", "Staff")]
+    assert report.sheets.added == [] and report.sheets.removed == []
+    assert ("row_deleted", "5") in [(s.kind, s.index) for s in report.structure]
+
+
+def test_unrelated_added_and_removed_sheets_are_not_called_a_rename(tmp_path):
+    a = _workbook(tmp_path / "a.xlsx", [("Keep", [["A", "B"], [1, 2]]), ("Old", [["Item", "Qty"], ["x", 1], ["y", 2]])])
+    b = _workbook(tmp_path / "b.xlsx", [("Keep", [["A", "B"], [1, 2]]), ("New", [["City", "Pop"], ["Paris", 9], ["Rome", 8]])])
+    report = compare_paths(a, b)
+    assert report.sheets.renamed == [] and report.sheets.added == ["New"] and report.sheets.removed == ["Old"]

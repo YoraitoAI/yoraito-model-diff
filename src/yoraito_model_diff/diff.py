@@ -9,6 +9,7 @@ only moved, or that Excel adjusted for an insertion, is not a change.
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -125,8 +126,21 @@ def _saved_values_equal(a: Any, b: Any) -> bool:
     return _value_key(a) == _value_key(b)
 
 
+def _row_bags(sheet: Sheet) -> Counter:
+    """One entry per non-empty row: the bag of its cell values, independent of where the row or its cells sit."""
+    rows: dict[int, list[tuple]] = {}
+    for cell in sheet.cells.values():
+        rows.setdefault(cell.rc[0], []).append(_cell_value_key(cell))
+    return Counter(tuple(sorted(keys, key=repr)) for keys in rows.values())
+
+
 def _sheet_similarity(sheet_a: Sheet, sheet_b: Sheet) -> float:
-    """Share of cells (relative to the larger sheet) with the same address and same content."""
+    """How alike two sheets are, 0..1: the better of two measures.
+
+    * address: share of cells (relative to the larger sheet) with the same address and content;
+    * rows: share of rows whose contents are identical wherever they sit. A rename that also inserted or
+      deleted a row moves every cell below it, which collapses the address measure but not this one.
+    """
     if not sheet_a.cells or not sheet_b.cells:
         return 0.0
     same = 0
@@ -134,7 +148,10 @@ def _sheet_similarity(sheet_a: Sheet, sheet_b: Sheet) -> float:
         cell_b = sheet_b.cells.get(ref)
         if cell_b is not None and _cell_value_key(cell_a) == _cell_value_key(cell_b):
             same += 1
-    return same / max(len(sheet_a.cells), len(sheet_b.cells))
+    by_address = same / max(len(sheet_a.cells), len(sheet_b.cells))
+    bags_a, bags_b = _row_bags(sheet_a), _row_bags(sheet_b)
+    by_rows = sum((bags_a & bags_b).values()) / max(sum(bags_a.values()), sum(bags_b.values()))
+    return max(by_address, by_rows)
 
 
 def _match_renamed_sheets(model_a: Model, model_b: Model, removed: list[str], added: list[str],

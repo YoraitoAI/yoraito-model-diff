@@ -40,7 +40,8 @@ if %errorlevel% neq 0 (
 
 REM Install package
 "%INSTALL_DIR%\venv\Scripts\pip" install --upgrade pip
-"%INSTALL_DIR%\venv\Scripts\pip" install yoraito-model-diff[all]
+REM Not on PyPI yet: install the source archive of the main branch (no git needed).
+"%INSTALL_DIR%\venv\Scripts\pip" install "yoraito-model-diff[all] @ https://github.com/YoraitoAI/yoraito-model-diff/archive/refs/heads/main.zip"
 if %errorlevel% neq 0 (
     echo Failed to install package.
     pause

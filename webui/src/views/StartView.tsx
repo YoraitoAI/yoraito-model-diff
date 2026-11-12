@@ -81,14 +81,16 @@ export default function StartView({ reviews, refreshReviews, onStarted, onOpen }
         <div className="options-title">What should we watch?</div>
         <div className="options-sub">Every change is ranked by how much it moves the model.</div>
         <label className="checkbox-row">
-          <input type="checkbox" defaultChecked readOnly /> Align inserted rows — report a new row once, not every cell
-          below it
+          <input type="checkbox" checked disabled readOnly /> Align inserted rows and columns — report a new row once,
+          not every cell below it <span className="option-note">Always on</span>
         </label>
         <label className="checkbox-row muted">
-          <input type="checkbox" readOnly /> Include formatting · Fonts, fills and number formats
+          <input type="checkbox" disabled readOnly /> Include formatting · Fonts, fills and number formats{" "}
+          <span className="option-note">Coming soon</span>
         </label>
         <label className="checkbox-row muted">
-          <input type="checkbox" readOnly /> AI explanation · Off. Uses your own key; shows what is sent first
+          <input type="checkbox" disabled readOnly /> AI explanation · Off. Uses your own key; shows what is sent first{" "}
+          <span className="option-note">Set on the server with YORAITO_AI_PROVIDER</span>
         </label>
       </div>
 

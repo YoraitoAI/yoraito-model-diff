@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, Change, ChangeGroup, Decision, DiffReport } from "../api";
+import { api, Change, ChangeGroup, Decision, DiffReport, isGroupDecided, plural, PreviewCell } from "../api";
 
 interface Props {
   reviewId: string;
@@ -63,7 +63,7 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
     return viaMember ?? null;
   };
 
-  const decidedCount = report ? report.changes.filter((c) => decisions.some((d) => d.target === c.id || (byId.get(c.id) && groups.find((g) => g.id === d.target)?.change_ids.includes(c.id)))).length : 0;
+  const decidedCount = groups.filter((g) => isGroupDecided(g, decisions)).length;
 
   const submitDecision = async (choice: Decision["choice"]) => {
     if (!report || !selected || busy) return;
@@ -109,9 +109,9 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
         </span>
         <span className="spacer" />
         <span className="reviewed-count">
-          Reviewed {decidedCount} of {report.changes.length}
+          Reviewed {decidedCount} of {groups.length} items
         </span>
-        <button className="primary-btn small" onClick={onSignoff} disabled={decidedCount < report.changes.length}>
+        <button className="primary-btn small" onClick={onSignoff} disabled={decidedCount < groups.length}>
           Go to sign-off
         </button>
       </div>
@@ -121,13 +121,14 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
           <div className="stat-label">Changes found</div>
           <div className="stat-value">{report.summary.total_changes}</div>
           <div className="stat-sub">
-            {report.changes.length} cells · {report.sheets.unchanged.length + report.sheets.renamed.length} sheets
+            {plural(report.changes.length, "cell")} · {plural(report.structure.length, "row/column change")} ·{" "}
+            {plural(groups.filter((g) => g.kind === "sheet").length, "sheet change")}
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Reach a key output</div>
+          <div className="stat-label">High impact</div>
           <div className="stat-value">{report.summary.high_impact}</div>
-          <div className="stat-sub">high-impact cells</div>
+          <div className="stat-sub">changed cells that 10 or more cells depend on</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Checks raised</div>
@@ -140,6 +141,15 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
           <div className="stat-sub">{report.warnings[0] ?? "no warnings"}</div>
         </div>
       </div>
+
+      {report.headers.length > 0 && (
+        <div className="header-note">
+          Columns matched by header row:{" "}
+          {report.headers
+            .map((h) => `${h.sheet} (before: ${h.row_a ? `row ${h.row_a}` : "none found"}, after: ${h.row_b ? `row ${h.row_b}` : "none found"})`)
+            .join(" · ")}
+        </div>
+      )}
 
       <div className="review-body">
         <div className="group-list">
@@ -159,7 +169,9 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
                 <div className="group-rank">{i + 1}</div>
                 <div className="group-main">
                   <div className="group-title">
+                    {g.kind !== "sheet" && <span className="sheet-tag">{g.sheet}</span>}
                     <span>{g.label}</span>
+                    {g.sheet_change && <span className="badge row_added">sheet {g.sheet_change}</span>}
                     {members[0]?.reason && <span className={`badge ${members[0].reason}`}>{badgeText(members[0].reason)}</span>}
                     {ev && <span className="badge row_added">{ev.kind.replace("_", " ")}</span>}
                     {members.some((m) => report.checks.length > 0 && m.severity === "high") && (
@@ -167,19 +179,26 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
                     )}
                   </div>
                   <div className="group-sub">
-                    {ev
-                      ? `${ev.sheet}: ${ev.count} ${ev.kind.split("_")[0]} at ${ev.index}` + (ev.preview.length ? ` · e.g. ${ev.preview[0]}` : "")
-                      : members
-                          .slice(0, 3)
-                          .map((m) => `${m.sheet}.${m.cell}: ${fmt(m.old_value)} → ${fmt(m.new_value)}`)
-                          .join(" · ")}
+                    {g.kind === "sheet"
+                      ? sheetSummary(g)
+                      : ev
+                        ? `${ev.sheet}: ${plural(ev.count, ev.kind.split("_")[0])} at ${ev.index}` +
+                          (ev.preview.length ? ` · e.g. ${previewText(ev.preview[0])}` : "")
+                        : members
+                            .slice(0, 3)
+                            .map((m) => `${m.sheet}.${m.cell}: ${shown(m.old_value, m.old_formula)} → ${shown(m.new_value, m.new_formula)}`)
+                            .join(" · ")}
                   </div>
                   <div className="group-reach">
-                    {members.length > 1
-                      ? `${members.length} changes`
-                      : members[0]?.impact_count
-                        ? `Feeds ${members[0].impact_count} cell${members[0].impact_count > 1 ? "s" : ""} in file B`
-                        : "Not referenced by any total"}
+                    {g.kind === "sheet"
+                      ? "Whole-sheet change"
+                      : ev
+                        ? `${plural(ev.affected_cells, "cell")} affected`
+                        : members.length > 1
+                          ? `${members.length} changes`
+                          : members[0]?.impact_count
+                            ? `Feeds ${plural(members[0].impact_count, "cell")} in file B`
+                            : "Not referenced by any total"}
                   </div>
                 </div>
                 <div className={`group-status ${d ? d.choice : "open"}`}>{d ? DECIDED[d.choice] : "Open"}</div>
@@ -205,6 +224,20 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
               ))}
             </div>
           )}
+          {selectedGroup?.kind === "sheet" && (
+            <div className="ba-table">
+              <div className="ba-row">
+                <span className="ba-cell">{selectedGroup.sheet}</span>
+                <span className="ba-old">{sheetSummary(selectedGroup)}</span>
+              </div>
+              {selectedGroup.preview.slice(0, 8).map((p, i) => (
+                <div className="ba-row" key={i}>
+                  <span className="ba-cell" />
+                  <span className="ba-old">{previewText(p)}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {selEvent && (
             <div className="ba-table">
               <div className="ba-row">
@@ -216,22 +249,31 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
               {selEvent.preview.slice(0, 4).map((p, i) => (
                 <div className="ba-row" key={i}>
                   <span className="ba-cell" />
-                  <span className="ba-old">{p}</span>
+                  <span className="ba-old">{previewText(p)}</span>
                 </div>
               ))}
             </div>
           )}
           <div className="detail-section-title">What it affects</div>
-          {selImpact.length > 0 ? (
+          {selectedGroup?.kind === "sheet" ? (
+            <div className="impact-row muted">
+              {selectedGroup.sheet_change === "renamed"
+                ? "Formulas that point at this sheet follow its new name; check anything outside the file that uses the old name."
+                : selectedGroup.sheet_change === "removed"
+                  ? "Everything on this sheet is gone from the new version; check no formula still relies on it."
+                  : "New content that was not in the approved version: look at what it contains and whether other sheets read it."}
+            </div>
+          ) : selImpact.length > 0 ? (
             selImpact
               .slice(0, 4)
               .map((i) => (
                 <div key={`${i.sheet}.${i.cell}`} className="impact-row">
                   <span className="impact-cell">{i.sheet}.{i.cell}</span>
-                  {i.dependents.slice(0, 3).map((dep, j) => (
+                  {i.all_dependents.slice(0, 3).map((dep, j) => (
                     <span key={j} className="impact-dep">{dep}</span>
                   ))}
-                  {i.dependents.length === 0 && <span className="impact-dep">no formulas read this cell</span>}
+                  {i.all_dependents.length > 3 && <span className="impact-dep">+{i.all_dependents.length - 3} more</span>}
+                  {i.all_dependents.length === 0 && <span className="impact-dep">no formulas read this cell</span>}
                 </div>
               ))
           ) : (
@@ -297,6 +339,21 @@ function badgeText(reason: string): string {
     cell_removed: "removed",
   };
   return map[reason] ?? reason;
+}
+
+function sheetSummary(g: ChangeGroup): string {
+  if (g.sheet_change === "renamed") return "Same content under a new name";
+  const first = g.preview[0] ? ` · e.g. ${previewText(g.preview[0])}` : "";
+  return `${plural(g.cells, "cell")}${first}`;
+}
+
+/** A cell's value, or its formula when it has no saved value (a file that was never calculated in Excel). */
+function shown(value: unknown, formula: string | null): string {
+  return (value === null || value === undefined) && formula ? formula : fmt(value);
+}
+
+function previewText(p: PreviewCell): string {
+  return `${p.cell}: ${fmt(p.formula ?? p.value)}`;
 }
 
 function fmt(v: unknown): string {

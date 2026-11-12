@@ -66,3 +66,29 @@ The review screen's AI note reflects `/api/llm-status`: with no `YORAITO_AI_*` s
 
 - PDF/HTML export from the sign-off screen is not offered (needs the original files re-uploaded; use the CLI).
 - Version-history sidebar is deferred (web reviews are keyed by file hashes, not paths).
+
+## 5. Realistic multi-sheet data (header mapper, sheet-level items, complete sign-off)
+
+Generate (or use the committed copy in `testing/realistic/`):
+
+```bash
+pip install faker                       # development only
+python scripts/make_realistic_models.py # writes testing/realistic/acme_model_v1.xlsx, _v2.xlsx, EXPECTED_CHANGES.md
+```
+
+Compare `acme_model_v1.xlsx` (BEFORE) with `acme_model_v2.xlsx` (AFTER) and check the screen against `testing/realistic/EXPECTED_CHANGES.md`.
+
+| # | Step | Expected |
+|---|---|---|
+| 5.1 | Compare the pair | 20 items; `Changes found 24` = 14 cells + 8 row/column changes + 2 sheet changes |
+| 5.2 | Read the "Columns matched by header row" line | Summary 3→5, Revenue 4→5, Costs 3→3, Assumptions 1→1, Staff 1→1 |
+| 5.3 | Find `Column D inserted` on Revenue | Owner column; the 3 edited customers are reported in column F, not as shifted data |
+| 5.4 | Find `Sheet 'Scenarios' added` | Shows its 12 cells (A1: Scenario ...), not only its name |
+| 5.5 | Find `Sheet 'Headcount' renamed to 'Staff'` | Rename, not "removed + added"; Staff shows the deleted row 6, the new row 27 and two salary edits |
+| 5.6 | Find `Row 39` on Revenue (formula logic) | Shows the SUM formulas old → new (the range now includes the 2 new customers) |
+| 5.7 | Accept only the changed cells | `Reviewed 10 of 20 items`; **Go to sign-off is disabled** |
+| 5.8 | Accept the remaining items | `20 of 20`; the button enables |
+| 5.9 | Sign and export, then Verify signature | "Signature verified: the report and decisions match." |
+
+Note: the generated files have no saved values (Python wrote them), so the status card warns about it.
+

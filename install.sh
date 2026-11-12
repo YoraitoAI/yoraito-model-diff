@@ -30,7 +30,8 @@ $PYTHON -m venv "$INSTALL_DIR/venv"
 
 # Install the package
 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip
-"$INSTALL_DIR/venv/bin/pip" install yoraito-model-diff[all]
+# Not on PyPI yet: install the source archive of the main branch (no git needed).
+"$INSTALL_DIR/venv/bin/pip" install "yoraito-model-diff[all] @ https://github.com/YoraitoAI/yoraito-model-diff/archive/refs/heads/main.zip"
 
 # Create launcher script
 cat > "$INSTALL_DIR/yoraito-model-diff" << 'LAUNCHER'
