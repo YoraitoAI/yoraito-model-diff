@@ -6,12 +6,15 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 
 ## Features
 
+How it fits together, what a reviewer sees and what happens after: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 - **Cell-level diff** — Compare every cell across two models
 - **Formula analysis** — Detect formula changes, dependency impact
+- **Header-aware matching** — Finds each sheet's header row (below title blocks, year/period headers, bold or filled rows) and matches columns by header text, ignoring case, spacing and punctuation, so an inserted column plus a retyped header no longer pairs the wrong columns. Sheet renames are recognised even when rows were also added or deleted
 - **Inserted rows and columns** — Real 2D alignment: an inserted row is one structural event, not hundreds of "changed" cells; formulas are compared in relative form so a formula that moved with its row is not a change
 - **Classify, group, rank** — Every change says why it changed and how much it matters (impact-based severity); related changes are grouped per row and ranked high-first for review
 - **Sanity checks** — Flags `#REF!` formulas, formulas reading blank newly-inserted lines, and formula edits that did not move the value
-- **Review workflow with sign-off** — Mark each change (or row group) approved/rejected, sign off with a tamper-evident HMAC signature, export/import the review as a JSON package (`yoraito-model-diff review …`)
+- **Review workflow with sign-off** — Every item (changed cell, inserted/deleted row or column, added/removed/renamed sheet) must be accepted, queried or rejected before sign-off; sign off with a tamper-evident HMAC signature, export/import the review as a JSON package (`yoraito-model-diff review …`)
 - **New web UI** — React app (start → review → sign-off) served locally at `http://localhost:17842`; rebuild it with `npm run build` in `webui/` (a prebuilt copy is included)
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
@@ -26,11 +29,7 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 
 ### Install
 
-```bash
-pip install yoraito-model-diff
-```
-
-Or from source:
+The package is not on PyPI yet, so install from source:
 
 ```bash
 git clone https://github.com/YoraitoAI/yoraito-model-diff.git
