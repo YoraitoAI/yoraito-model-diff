@@ -188,9 +188,11 @@ def _contents_differ(cell_a: Cell, cell_b: Cell, name_a: str, mapper: WorkbookMa
         pos_a, pos_b = cell_a.rc, cell_b.rc
         if fa == fb and pos_a == pos_b and sheet_identity and "!" not in fa:
             return False  # nothing moved, nothing cross-sheet: identical text is identical meaning
-        if sig_b is not None:
-            # B's own relative form was already computed by the alignment pass; only A's needs mapping
-            return to_r1c1(fa, pos_b[0], pos_b[1], mapper, name_a) != sig_b.get(cell_b.ref, ("f", fb))[1]
+        if sig_b and cell_b.ref in sig_b:
+            # B's own relative form was already computed by the alignment pass; only A's needs mapping.
+            # (A sheet that is identical in both versions skips the alignment pass, so it has no signatures:
+            # fall through and compute both sides, rather than compare relative form with raw text.)
+            return to_r1c1(fa, pos_b[0], pos_b[1], mapper, name_a) != sig_b[cell_b.ref][1]
         return not formulas_equivalent(fa, pos_a[0], pos_a[1], name_a, fb, pos_b[0], pos_b[1], mapper)
     if fa or fb:
         return True  # constant <-> formula
