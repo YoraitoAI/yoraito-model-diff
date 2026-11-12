@@ -356,3 +356,24 @@ def test_each_sheet_gets_its_own_header_row_and_edits_land_on_the_right_sheet(tm
         ("Assumptions", "B2"), ("New name", "C2"), ("P&L", "D5"), ("Scratch", "B1")]
     assert report.sheets.added == ["Brand new"]
     assert [(r.old, r.new) for r in report.sheets.renamed] == [("Old name", "New name")]
+
+
+def test_renamed_sheet_is_recognised_even_when_rows_were_added_and_deleted_too(tmp_path):
+    # Detection used to compare cell addresses only: deleting one row shifts everything below it, so the
+    # similarity collapsed and "Headcount -> Staff" was reported as one sheet removed and another added.
+    people = [[f"E{1000 + i}", f"Person {i}", "Eng", 50000 + i] for i in range(20)]
+    a = _workbook(tmp_path / "a.xlsx", [("Headcount", [["Employee ID", "Name", "Dept", "Salary"]] + people)])
+    changed = [p for i, p in enumerate(people) if i != 3] + [["E2001", "New Hire", "Eng", 90000]]
+    changed[6] = changed[6][:3] + [99999]
+    b = _workbook(tmp_path / "b.xlsx", [("Staff", [["Employee ID", "Name", "Dept", "Salary"]] + changed)])
+    report = compare_paths(a, b)
+    assert [(r.old, r.new) for r in report.sheets.renamed] == [("Headcount", "Staff")]
+    assert report.sheets.added == [] and report.sheets.removed == []
+    assert ("row_deleted", "5") in [(s.kind, s.index) for s in report.structure]
+
+
+def test_unrelated_added_and_removed_sheets_are_not_called_a_rename(tmp_path):
+    a = _workbook(tmp_path / "a.xlsx", [("Keep", [["A", "B"], [1, 2]]), ("Old", [["Item", "Qty"], ["x", 1], ["y", 2]])])
+    b = _workbook(tmp_path / "b.xlsx", [("Keep", [["A", "B"], [1, 2]]), ("New", [["City", "Pop"], ["Paris", 9], ["Rome", 8]])])
+    report = compare_paths(a, b)
+    assert report.sheets.renamed == [] and report.sheets.added == ["New"] and report.sheets.removed == ["Old"]
