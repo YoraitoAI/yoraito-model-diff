@@ -15,7 +15,7 @@ must pass after every commit.
 | 5 | Classify, group, rank, check | **Done** (`reason`/`severity` on every change, `groups` ranked, 3 sanity checks; 254 tests pass) |
 | 6 | Review workflow + reports | **Done** (`review.py`: decisions per change, HMAC sign-off, JSON packages; 264 tests pass) |
 | 7 | New web UI from the designs | **Done** (React+TS+Vite in `webui/`, review API endpoints, committed build; 270 tests pass) |
-| 8 | AI hardening | todo |
+| 8 | AI hardening | **Done** (AI off unless configured, cited + audited replies, per-session probe cache; 281 tests pass) |
 
 ## Decisions
 
@@ -74,4 +74,7 @@ the base install. Anything else needs a strong reason recorded below.
 - **TanStack / Radix not adopted (yet).** The review screens are plain lists and cards — no data grid, no virtualisation, no primitives worth a dependency; React + DOM is enough. Revisit when a screen holds thousands of rows client-side.
 - **Review endpoints, no session store.** `POST /api/review/start`, `GET /api/review/list`, `GET/decide/sign/verify/export` keyed by review id — the id is the handle; no server-side session state, no extra token (the Phase 1 localhost-only host/origin checks remain the security model; the UI is same-origin).
 - **Sign-off screen honesty.** Export from the browser offers the JSON review package (which carries the signature) — PDF/HTML export would need the original files re-uploaded, so it stays a CLI/library feature for now. The design's version-history sidebar is deferred: web reviews are keyed by file hashes, not a stable path, so the per-file version store has nothing to show.
+- **Phase 8: AI off by default.** `YORAITO_AI_PROVIDER` (or a deliberate `YORAITO_AI_API_KEY`/`YORAITO_AI_BASE_URL`) is now required to enable AI; the old "probe localhost Ollama and silently use it" auto-detect is gone. `check_llm_available` still reports what is installed (the UI's AI note is driven by it), and a local server's model listing is cached per session (`YORAITO_AI_PROBE_TTL`, default 300 s) so no request re-probes.
+- **Cited and audited summaries.** The prompt requires every bullet to end with `[Sheet!Cell, …]` citations taken from the diff. `audit_summary` verifies them: citations naming cells that are not in the diff (changes + impact dependents) are dropped, bullets with no valid citation read `[unverified]`, and numbers absent from the prompt text are flagged `not found in the diff` (small integers 1–10 exempt as counts; `7%` also matches a diff storing `0.07`). The audit edits only citation brackets and appends visible verdicts — the LLM's text is never silently rewritten.
+- **Order-dependent test fixed.** `test_cli_unexpected_error_prints_reference_not_details` relied on another test having configured logging first (the handler then escaped capsys's stream capture). It now binds the log handler to a sink itself and passes standalone.
 

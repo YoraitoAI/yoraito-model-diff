@@ -3,30 +3,44 @@
 This is the ONLY place that decides which LLM is used (the CLI, web app and MCP
 server all go through ``get_llm_call``).
 
-Supports multiple providers:
-- OpenAI (and any OpenAI-compatible endpoint: Ollama, vLLM, LM Studio, etc.)
-- Anthropic
-- Auto-detects from environment variables
+**AI is off by default** (Phase 8): nothing is configured unless the user sets
+``YORAITO_AI_*`` variables. A running Ollama is never picked up silently — the
+UI shows whether one is installed (``check_llm_available``), and the user opts in.
+
+Providers: OpenAI (and OpenAI-compatible: Ollama, vLLM, LM Studio), Anthropic.
 
 Environment variables (nothing else is read, so a stray OPENAI_API_KEY in your
 shell can never silently send model data to a cloud provider):
-- YORAITO_AI_PROVIDER: "openai", "anthropic", "ollama", "auto" (default: auto)
+- YORAITO_AI_PROVIDER: "openai", "anthropic", "ollama" — required to enable AI
 - YORAITO_AI_API_KEY: API key (not needed for Ollama)
 - YORAITO_AI_BASE_URL: Base URL for OpenAI-compatible endpoints
 - YORAITO_AI_MODEL: Model name. If unset: gpt-4o-mini (OpenAI) / claude-sonnet-5-5
   (Anthropic) / the first model installed in your local Ollama or OpenAI-compatible server
 - YORAITO_AI_TIMEOUT: seconds to wait for a reply (default 120; local models can be slow)
+- YORAITO_AI_PROBE_TTL: seconds a local-server listing stays cached (default 300)
 """
 
 from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.request
 from typing import Callable
 
 OLLAMA_URL = "http://localhost:11434"
 LOCAL_HOST_HINTS = ("ollama", "localhost", "127.0.0.1")
+
+# Per-session cache of local-server model listings, so the UI and repeated AI
+# requests do not re-probe a local server on every call.
+_models_cache: dict[str, tuple[float, list[str]]] = {}
+
+
+def _probe_ttl() -> float:
+    try:
+        return float(os.environ.get("YORAITO_AI_PROBE_TTL", "300"))
+    except ValueError:
+        return 300.0
 
 
 def _timeout() -> float:
@@ -46,17 +60,27 @@ def _fetch_json(url: str, timeout: float = 2):
 
 
 def list_local_models(base_url: str) -> list[str]:
-    """Names of models served at a local Ollama / OpenAI-compatible endpoint ([] if unreachable)."""
+    """Names of models served at a local Ollama / OpenAI-compatible endpoint ([] if unreachable).
+
+    Results are cached per session (``YORAITO_AI_PROBE_TTL``, default 300 s) so a slow
+    or absent local server is probed at most once per TTL window.
+    """
+    now = time.monotonic()
+    cached = _models_cache.get(base_url)
+    if cached and now - cached[0] < _probe_ttl():
+        return cached[1]
     root = base_url.rstrip("/")
     ollama_root = root[:-3] if root.endswith("/v1") else root
+    models: list[str] = []
     try:  # Ollama's native listing
-        return [m["name"] for m in _fetch_json(f"{ollama_root}/api/tags").get("models", [])]
+        models = [m["name"] for m in _fetch_json(f"{ollama_root}/api/tags").get("models", [])]
     except Exception:
-        pass
-    try:  # OpenAI-compatible listing (vLLM, LM Studio, ...)
-        return [m["id"] for m in _fetch_json(f"{root}/models").get("data", [])]
-    except Exception:
-        return []
+        try:  # OpenAI-compatible listing (vLLM, LM Studio, ...)
+            models = [m["id"] for m in _fetch_json(f"{root}/models").get("data", [])]
+        except Exception:
+            models = []
+    _models_cache[base_url] = (now, models)
+    return models
 
 
 def _local_model(base_url: str, fallback: str) -> str:
@@ -68,30 +92,24 @@ def _local_model(base_url: str, fallback: str) -> str:
 def get_llm_call() -> Callable[[str, str], str] | None:
     """Create an LLM call function based on environment variables.
 
-    Returns None if no provider is configured.
+    Returns None unless the user explicitly configured a provider (AI is off by
+    default: no provider env, no LLM — even if a local Ollama is running).
     """
-    provider = os.environ.get("YORAITO_AI_PROVIDER", "auto").lower()
+    provider = os.environ.get("YORAITO_AI_PROVIDER", "").lower()
     api_key = os.environ.get("YORAITO_AI_API_KEY", "")
     base_url = os.environ.get("YORAITO_AI_BASE_URL", "")
     model = os.environ.get("YORAITO_AI_MODEL", "")
 
-    # Auto-detect provider
-    if provider == "auto":
+    if not provider:
+        # Explicit configuration is required. A bare key or base URL still
+        # implies OpenAI-compatible usage (the user set YORAITO_AI_* on purpose),
+        # but a running Ollama alone never enables anything.
         if api_key.startswith("sk-ant-"):
             provider = "anthropic"
-        elif base_url and _is_local(base_url):
-            provider = "ollama"  # local endpoints are OpenAI-compatible
-        elif api_key:
-            provider = "openai"
-        elif base_url:
+        elif api_key or base_url:
             provider = "openai"
         else:
-            # Nothing configured: use a local Ollama if one is running
-            try:
-                _fetch_json(f"{OLLAMA_URL}/api/tags")
-                provider = "ollama"
-            except Exception:
-                return None
+            return None
 
     if provider == "anthropic":
         return _make_anthropic_call(api_key, model or "claude-sonnet-5-5")
@@ -150,13 +168,14 @@ def _make_anthropic_call(api_key: str, model: str) -> Callable[[str, str], str]:
 
 
 def check_llm_available() -> dict:
-    """Check which LLM providers are available."""
+    """Check which LLM providers are available (probes are cached per session)."""
     result = {
         "openai": False,
         "anthropic": False,
         "ollama": False,
         "ollama_models": [],
         "configured": False,
+        "enabled": False,
     }
 
     try:
@@ -175,5 +194,7 @@ def check_llm_available() -> dict:
     result["ollama"] = bool(models)
     result["ollama_models"] = models
 
-    result["configured"] = get_llm_call() is not None
+    configured = get_llm_call() is not None
+    result["configured"] = configured
+    result["enabled"] = configured
     return result

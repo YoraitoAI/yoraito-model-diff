@@ -1,7 +1,16 @@
-"""AI summary: generate plain-English explanation of diff results."""
+"""AI summary: generate plain-English explanation of diff results.
+
+Phase 8 hardening: AI is off unless the user configures a provider (see ``llm.py``);
+every sentence must cite the exact cells it talks about, and the reply is audited
+against the diff before it is shown — citations that do not exist in the diff are
+marked ``[unverified]``, and numbers that appear nowhere in the diff are flagged.
+``summary_payload(report)`` returns the exact text that would be sent, so the UI
+can show it before anything leaves the machine.
+"""
 
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from yoraito_model_diff.schema import DiffReport
@@ -19,8 +28,11 @@ Rules:
 3. Highlight assumptions that changed (growth rates, margins, etc.).
 4. Note any formula changes that could affect calculations.
 5. Be concise — 3-5 bullet points maximum.
-6. Do not invent numbers. Only use numbers from the diff.
+6. Do not invent numbers. Only use numbers copied verbatim from the diff.
 7. If the diff is empty, say "No changes detected."
+8. Every bullet point must end with a citation in square brackets listing the exact
+   cells it describes, as written in the diff (e.g. [Sheet1!B2] or [Sheet1!B2, Sheet1!B3]).
+   Never cite a cell that is not in the diff.
 """
 
 
@@ -82,21 +94,106 @@ def build_diff_summary(report: DiffReport) -> str:
     return "\n".join(lines)
 
 
+def summary_payload(report: DiffReport) -> str:
+    """The exact user-prompt text an AI summary would send (for a preview before sending)."""
+    return build_diff_summary(report)
+
+
+_CITATION_RE = re.compile(r"\[([^\[\]]*)\]")
+_NUMBER_RE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?%?")
+
+
+def _known_refs(report: DiffReport) -> set[str]:
+    """Every cell reference the diff actually talks about (as ``Sheet!CELL``)."""
+    refs = {f"{c.sheet}!{c.cell}" for c in report.changes}
+    for i in report.impact:
+        refs.add(f"{i.sheet}!{i.cell}")
+        for d in list(i.direct_dependents) + list(i.all_dependents):
+            refs.add(d if "!" in d else f"{i.sheet}!{d}")
+    return refs
+
+
+def _ref_ok(ref: str, known: set[str]) -> bool:
+    ref = ref.strip()
+    if "!" in ref:
+        return ref in known
+    return any(k.endswith(f"!{ref}") for k in known)
+
+
+def audit_summary(report: DiffReport, summary: str, payload: str | None = None) -> str:
+    """Check an LLM reply against the diff and mark what does not hold up.
+
+    Citations that name cells absent from the diff are dropped (a bullet whose
+    citations are all invalid reads ``[unverified]``); numbers that appear nowhere
+    in the diff text are called out. The verdicts stay visible — nothing is silently
+    rewritten beyond the citation brackets.
+    """
+    text = payload if payload is not None else build_diff_summary(report)
+    known = _known_refs(report)
+    out: list[str] = []
+    for line in summary.splitlines():
+        stripped = line.lstrip()
+        if not (stripped.startswith(("-", "*", "•")) or re.match(r"\d+[.)]\s", stripped)):
+            out.append(line)
+            continue
+
+        def repl(m: re.Match) -> str:
+            refs = [r.strip() for r in m.group(1).split(",") if r.strip()]
+            valid = [r for r in refs if _ref_ok(r, known)]
+            return "[" + ", ".join(valid) + "]" if valid else "[unverified]"
+
+        line = _CITATION_RE.sub(repl, line)
+        if not _CITATION_RE.search(line):
+            line += " [unverified]"
+        else:
+            # Numbers must come from the diff: check them outside the citation brackets.
+            bare = _CITATION_RE.sub(" ", line)
+            missing = []
+            for n in _NUMBER_RE.findall(bare):
+                if _number_accounted_for(n, text):
+                    continue
+                missing.append(n)
+            if missing:
+                line += f" (not found in the diff: {', '.join(missing)})"
+        out.append(line)
+    return "\n".join(out)
+
+
+def _number_accounted_for(number: str, text: str) -> bool:
+    """True if the number (or an obvious re-formatting of it) appears in the diff text.
+
+    Small integers 1–10 are treated as counts/ordinals; ``7%`` also matches a diff
+    that stores ``0.07``; commas are ignored on both sides.
+    """
+    plain = number.replace(",", "")
+    text_n = text.replace(",", "")
+    if plain.endswith("%") is False and plain.lstrip("-").isdigit() and abs(int(plain)) <= 10:
+        return True
+    variants = [plain]
+    if plain.endswith("%"):
+        try:
+            variants.append(repr(float(plain[:-1]) / 100))
+        except ValueError:
+            pass
+    return any(v in text_n for v in variants)
+
+
 def generate_ai_summary(report: DiffReport, llm_call: Callable[[str, str], str] | None = None) -> str:
     """Generate an AI summary of the diff.
 
     Args:
         report: The result to summarize
         llm_call: A callable that takes (system_prompt, user_prompt) and returns a string.
-                  If None, returns a basic summary without AI.
+                  If None, the configured provider is used; with none configured the
+                  result is the basic (non-AI) summary.
 
     Returns:
-        A plain-English summary of the changes.
+        A plain-English summary of the changes, audited against the diff.
     """
     if report.summary.total_changes == 0:
         return "No changes detected between the two files."
 
-    diff_text = build_diff_summary(report)
+    diff_text = summary_payload(report)
 
     if llm_call is None:
         # Try to get LLM from environment
@@ -108,7 +205,7 @@ def generate_ai_summary(report: DiffReport, llm_call: Callable[[str, str], str] 
         return _basic_summary(report)
 
     try:
-        return llm_call(SYSTEM_PROMPT, diff_text)
+        return audit_summary(report, llm_call(SYSTEM_PROMPT, diff_text), diff_text)
     except Exception as e:
         log.warning("ai_summary_failed", exc_info=True)  # full detail stays in the local log
         return f"AI summary failed: {_describe_llm_error(e)}\n\n{_basic_summary(report)}"

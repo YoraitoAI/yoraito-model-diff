@@ -29,6 +29,11 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [aiStatus, setAiStatus] = useState<LlmStatus | null>(null);
+
+  useEffect(() => {
+    api<LlmStatus>("/api/llm-status").then(setAiStatus).catch(() => setAiStatus(null));
+  }, []);
 
   useEffect(() => {
     api<{ status: string; report: DiffReport }>(`/api/review/${reviewId}`)
@@ -261,11 +266,25 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
       </div>
 
       <div className="ai-note">
-        <div className="ai-note-title">AI explanation is off</div>
-        <div>There is no LLM in a plain-English summary. Every sentence links to its cells, and every number is checked against the computed diff. (Enable it later in settings; it shows what would be sent first.)</div>
+        <div className="ai-note-title">{aiStatus ? aiNote(aiStatus) : "AI explanation is off"}</div>
+        <div>There is no LLM in a plain-English summary. Every sentence links to its cells, and every number is checked against the computed diff. (AI is off unless a provider is configured with YORAITO_AI_* on the server; a summary always shows what would be sent first.)</div>
       </div>
     </>
   );
+}
+
+interface LlmStatus {
+  ollama: boolean;
+  ollama_models: string[];
+  enabled: boolean;
+  openai: boolean;
+  anthropic: boolean;
+}
+
+function aiNote(s: LlmStatus): string {
+  if (s.enabled) return "AI explanation is enabled on this server";
+  if (s.ollama) return `AI explanation is off — a local model is installed (${s.ollama_models.join(", ")}) but no provider is configured`;
+  return "AI explanation is off — no AI provider is configured on this server";
 }
 
 function badgeText(reason: string): string {

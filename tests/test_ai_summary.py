@@ -122,14 +122,11 @@ def test_generate_ai_summary_llm_failure():
 
 
 def test_get_llm_call_none_when_nothing_configured(monkeypatch):
-    """No YORAITO_AI_* settings and no local Ollama -> no LLM (and no crash)."""
+    """No YORAITO_AI_* settings -> no LLM, even if a local Ollama is running (AI is off by default)."""
     import yoraito_model_diff.llm as llm
     for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
         monkeypatch.delenv(key, raising=False)
-
-    def no_ollama(*args, **kwargs):
-        raise OSError("connection refused")
-    monkeypatch.setattr(llm, "_fetch_json", no_ollama)
+    monkeypatch.setattr(llm, "_fetch_json", lambda url, timeout=2: {"models": [{"name": "qwen3.5:4b"}]})
     assert get_llm_call() is None
 
 
@@ -146,7 +143,8 @@ def test_legacy_env_vars_are_ignored(monkeypatch):
 def test_ollama_uses_installed_model_not_a_hardcoded_one(monkeypatch):
     """Regression: the app asked Ollama for 'llama3.2' even when only another model was installed."""
     import yoraito_model_diff.llm as llm
-    for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
+    monkeypatch.setenv("YORAITO_AI_PROVIDER", "ollama")
+    for key in ["YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(llm, "_fetch_json", lambda url, timeout=2: {"models": [{"name": "qwen3.5:4b"}]})
 

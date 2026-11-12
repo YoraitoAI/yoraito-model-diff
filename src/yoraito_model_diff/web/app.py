@@ -185,10 +185,14 @@ def api_diff(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
 
 @app.post("/api/ai-summary")
 def api_ai_summary(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
-    """Generate AI summary of changes."""
+    """Generate AI summary of changes (AI must be configured server-side; see llm.py)."""
+    from yoraito_model_diff.ai_summary import summary_payload
     with _workdir() as workdir:
         report = _compare_uploads(file_a, file_b, workdir, with_impact=False)
-        return JSONResponse(content={"summary": generate_ai_summary(report)})
+        return JSONResponse(content={
+            "summary": generate_ai_summary(report),
+            "payload": summary_payload(report),  # what would be sent to a provider
+        })
 
 
 @app.post("/api/impact")

@@ -25,6 +25,7 @@ Factual snapshot of the repository for engineers and AI assistants joining the p
 | Row/column insertion detection | **Phase 4: real alignment** — inserts/deletes/moves detected as structural events that drive the cell diff; formulas compared in relative R1C1 form so a moved formula is not a "change" | §4.7 |
 | Classify / group / rank / check | **Phase 5: done** — every change carries a `reason` and impact-based `severity`; `groups` (rows with several edits, single edits, structural events) ranked high-first; checks flag `#REF!` formulas, formulas reading blank new lines, and formula edits that did not move the value | §4.8 |
   | Review workflow + signed reports | **Phase 6: done** — decisions per change/group in a local DuckDB, HMAC-SHA256 sign-off and verify (tamper evidence), JSON review packages for export/import; CLI `review …` commands | §4.9 |
+  | AI summaries | **Phase 8: off by default and audited** — a provider must be configured with `YORAITO_AI_*` (a running Ollama alone never enables AI); the reply is audited against the diff (citations checked, unknown numbers flagged); `/api/ai-summary` returns the exact payload; local-server probe cached per session | §7 |
   | New web UI (React, from designs) | **Phase 7: done** — `webui/` React+TS+Vite build served from `web/static/dist` (committed; `npm run build` to rebuild); review screens per `docs/design/*.png`; review API endpoints; TanStack/Radix deliberately not adopted | §8.1 |
 | PDF export | Report tests pass with `reportlab` 5.1 in a clean env (PDF *content* not inspected); returns a clear `feature_unavailable` error if `reportlab` is missing | `report.generate_pdf` |
 | MCP server (7 tools) | **Works (verified, Phase 1)**: clean env with `mcp` 2.3.0, all 7 MCP tests pass; import path `mcp.server.mcpserver.MCPServer` is correct for `mcp` 2.x only (the bound was `>=1.0`, now `>=2.0`) | §8 |
@@ -51,7 +52,9 @@ Factual snapshot of the repository for engineers and AI assistants joining the p
 
 **Phase 6:** review workflow (`review.py`, §4.9) — a local DuckDB store keeps the exact result object plus per-change decisions (deciding a group covers its members); sign-off writes an HMAC-SHA256 over report + decisions (tamper evidence, key kept locally or in the exported package); `verify` detects any later alteration; JSON packages move a review between stores; `DiffReport.review` is merged in from the store (null on fresh diffs). CLI `review start|list|show|decide|sign|verify|export|import`. 264 tests pass.
 
-**Phase 7 (this phase):** React + TypeScript + Vite UI in `webui/` (three screens from `docs/design/*.png`: start / review / sign-off), built output committed at `web/static/dist/` and served by `/` (legacy page as fallback; `/assets` mounted). New review endpoints over the Phase 6 store (`/api/review/start|list|{id}|{id}/decide|{id}/sign|{id}/verify|{id}/export`); the review id is the handle, no session state. TanStack/Radix deliberately not adopted (lists and cards only). 270 tests pass.
+**Phase 7:** React + TypeScript + Vite UI in `webui/` (three screens from `docs/design/*.png`: start / review / sign-off), built output committed at `web/static/dist/` and served by `/` (legacy page as fallback; `/assets` mounted). New review endpoints over the Phase 6 store (`/api/review/start|list|{id}|{id}/decide|{id}/sign|{id}/verify|{id}/export`); the review id is the handle, no session state. TanStack/Radix deliberately not adopted (lists and cards only). 270 tests pass.
+
+**Phase 8 (this phase):** AI hardening — AI is off unless `YORAITO_AI_PROVIDER` (or a deliberate `YORAITO_AI_API_KEY`/`YORAITO_AI_BASE_URL`) is set; the silent Ollama auto-probe is gone (`check_llm_available` still reports, cached per session via `YORAITO_AI_PROBE_TTL`). The system prompt demands cell citations per bullet and `audit_summary` marks what does not hold up (`[unverified]` citations, numbers absent from the prompt text). `/api/ai-summary` returns the exact payload. 281 tests pass.
 
 **Changes on `fix/security-installer-impact-ai-config` vs `main`** (so older notes/screenshots make sense): path-traversal fix, localhost-only host/origin checks, temp-dir cleanup, upload cap, XSS escaping, UTF-8 I/O; renamed-sheet detection and sheet changes counted in `total_changes`; range-aware impact analysis and tokenizer-based formula parsing; single AI config with installed-model detection; per-file version DB with transactional saves; `.xls` clear error; sheet-scoped named ranges; installer/entry-script/extras fixes; 26 regression tests (23 fail on `main`).
 
@@ -339,7 +342,8 @@ There is no JSON schema file or versioned contract.
 ## 7. AI layer
 
 - **Providers (`llm.py`, the only selection point on this branch):** OpenAI-compatible endpoints via the `openai` SDK (OpenAI, Ollama at `http://localhost:11434/v1`, vLLM/LM Studio), and Anthropic via the `anthropic` SDK. `main` had a second, divergent system in `ai_summary.py` (removed).
-- **Config — only these env vars are read:** `YORAITO_AI_PROVIDER` (`auto|openai|anthropic|ollama`), `YORAITO_AI_API_KEY`, `YORAITO_AI_BASE_URL`, `YORAITO_AI_MODEL`, `YORAITO_AI_TIMEOUT` (default 120 s). `OPENAI_API_KEY`/`ANTHROPIC_API_KEY` are deliberately ignored (tested). Auto-detect: key prefix `sk-ant-` → Anthropic; local base URL → Ollama; any key/URL → OpenAI; nothing set → probe `http://localhost:11434/api/tags` (2 s) → Ollama, else no AI. **That probe runs on every AI request when nothing is configured.**
+- **Config — only these env vars are read:** `YORAITO_AI_PROVIDER` (`openai|anthropic|ollama` — **required to enable AI since Phase 8**), `YORAITO_AI_API_KEY`, `YORAITO_AI_BASE_URL`, `YORAITO_AI_MODEL`, `YORAITO_AI_TIMEOUT` (default 120 s), `YORAITO_AI_PROBE_TTL` (default 300 s). `OPENAI_API_KEY`/`ANTHROPIC_API_KEY` are deliberately ignored (tested). A bare `YORAITO_AI_API_KEY`/`YORAITO_AI_BASE_URL` (no provider) still implies OpenAI-compatible usage — the user set those variables on purpose — but **a running Ollama alone never enables AI**: the silent auto-probe is gone (Phase 8 "off by default"; `check_llm_available` still reports what is installed so the UI can say so).
+- **Per-session probe cache (Phase 8):** `list_local_models` caches a local server's listing per base URL for `YORAITO_AI_PROBE_TTL` seconds, so `/api/llm-status` and repeated AI requests do not re-probe (or block on an absent server) on every call.
 - **Models:** OpenAI default `gpt-4o-mini`; Anthropic default `claude-sonnet-5-5`; Ollama/local: **first installed model** from `/api/tags` or `/models` (fallback `llama3.2`); `YORAITO_AI_MODEL` overrides. Sampling: OpenAI path `temperature=0.3, max_tokens=2000`; Anthropic `max_tokens=2000`. `max_retries=0` on both SDKs.
 - **When it runs:** only on request — CLI `--ai-summary`, web "AI Summary" button (re-uploads both files), MCP `modeldiff_summary(ai=true)`. If `total_changes == 0` it answers locally "No changes detected…" without calling an LLM.
 - **System prompt (verbatim, `ai_summary.py`):**
@@ -352,8 +356,11 @@ There is no JSON schema file or versioned contract.
   3. Highlight assumptions that changed (growth rates, margins, etc.).
   4. Note any formula changes that could affect calculations.
   5. Be concise — 3-5 bullet points maximum.
-  6. Do not invent numbers. Only use numbers from the diff.
+  6. Do not invent numbers. Only use numbers copied verbatim from the diff.
   7. If the diff is empty, say "No changes detected."
+  8. Every bullet point must end with a citation in square brackets listing the exact
+     cells it describes, as written in the diff (e.g. [Sheet1!B2] or [Sheet1!B2, Sheet1!B3]).
+     Never cite a cell that is not in the diff.
   ```
 - **User prompt = `build_diff_summary(diff_result)`**; real payload for the v1/v2 files:
   ```
@@ -371,7 +378,7 @@ There is no JSON schema file or versioned contract.
     B3: 600 -> 650
   ```
   **Data sent to the provider:** the two input paths (full local paths from the CLI; temp-dir paths via the web app), counts, sheet names, and up to **20 changes per sheet** (cell ref, old/new value via `repr`, formula-change description). **Not sent:** unchanged cells, `format_changed` cells, named-range changes, renamed sheets, shifts, impact, anything past 20 per sheet. Because per-sheet order is removed → added → changed, **large diffs can cut off the "changed" cells first.**
-- **Output validation: none.** `return llm_call(SYSTEM_PROMPT, diff_text)` returns the raw model text; "do not invent numbers" is not checked. Any exception becomes `"AI summary failed: {e}"` followed by `_basic_summary` (counts only). The web UI renders the text with `textContent`.
+- **Output validation (Phase 8: audited, not trusted).** The system prompt requires every bullet to end with cell citations (rule 8). `audit_summary` then checks the reply against the diff before it is shown: citations naming cells absent from the diff (changes + impact dependents) are dropped, a bullet whose citations are all invalid gets `[unverified]`, a bullet with no citations gets `[unverified]`, and numbers that appear nowhere in the prompt text are marked `not found in the diff` (counts 1–10 are exempt; `7%` also matches a diff that stores `0.07`; commas ignored). Verdicts stay visible in the text. `/api/ai-summary` also returns `payload` — the exact prompt text — so the UI can show what is sent before anything leaves the machine. Any exception still becomes `"AI summary failed: …"` followed by `_basic_summary` (counts only). The web UI renders the text with `textContent`.
 - **Design guarantee** (`skills/yoraito-model-diff.md`, `PLAN.md`): "code calculates diffs, AI only explains" — true structurally (the LLM only receives diff text and cannot alter results).
 - **Verified on this machine:** auto-detection listed three installed local models and selected the first; a reply was returned from a small local model (poor quality); two larger local models timed out at 8–100 s on this hardware. OpenAI/Anthropic calls were **not** exercised.
 

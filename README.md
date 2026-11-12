@@ -15,7 +15,7 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 - **New web UI** — React app (start → review → sign-off) served locally at `http://localhost:17842`; rebuild it with `npm run build` in `webui/` (a prebuilt copy is included)
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
-- **AI summaries** — LLM explains changes in plain English (optional)
+- **AI summaries (off by default)** — Only runs when you configure a provider with `YORAITO_AI_*` (a running Ollama alone never turns it on). Every sentence cites the cells it describes, and the reply is checked against the diff: unknown citations are marked `[unverified]` and numbers that appear nowhere in the diff are flagged. The UI can show the exact prompt text before anything is sent.
 - **Version history** — Save, diff, rollback, and branch models (DuckDB, one history per file). Rollback updates the history only; it does not rewrite your file
 - **Multiple export formats** — Console, HTML, Markdown, JSON, PDF
 - **MCP server** — Expose all operations as MCP tools for AI agents
@@ -209,9 +209,10 @@ yoraito-model-diff a.xlsx b.xlsx --ai-summary
 Supports local models (Ollama, MLX, vLLM, llama.cpp) and cloud providers (OpenAI, Anthropic, Google, OpenRouter).
 
 - Only the `YORAITO_AI_*` variables are read. `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` are deliberately ignored, so a key in your shell can never silently send model data to a cloud provider.
-- With nothing configured, a locally running Ollama is detected and **its first installed model is used** (set `YORAITO_AI_MODEL` to choose another).
+- **AI is off unless you configure a provider** (`YORAITO_AI_PROVIDER`, or `YORAITO_AI_API_KEY`/`YORAITO_AI_BASE_URL`). A running Ollama is shown as *available* in the UI but is never used until you opt in. Set `YORAITO_AI_PROVIDER=ollama` to use its first installed model (or pick one with `YORAITO_AI_MODEL`).
+- Summaries are audited: every sentence must cite the cells it describes, and numbers that appear nowhere in the diff are flagged.
 - `YORAITO_AI_TIMEOUT` (seconds, default 120) controls how long to wait; slow local models may need more.
-- With no AI available you get a plain count summary instead.
+- With no AI configured you get a plain count summary instead.
 
 ## Architecture
 

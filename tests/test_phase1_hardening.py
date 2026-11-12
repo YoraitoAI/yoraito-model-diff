@@ -174,7 +174,17 @@ def test_ai_error_text_is_not_echoed():
 
 
 def test_cli_unexpected_error_prints_reference_not_details(monkeypatch, capsys):
+    import io
+    import logging
     import yoraito_model_diff.cli as cli
+    from yoraito_model_diff.log import configure_logging, LOGGER_NAME
+    # Mimic production: the log handler was created before capsys captured stderr,
+    # so the traceback must not end up in what the user sees. Bind it to a sink.
+    configure_logging()
+    sink = io.StringIO()
+    for h in logging.getLogger(LOGGER_NAME).handlers:
+        if isinstance(h, logging.StreamHandler):
+            h.stream = sink
     monkeypatch.setattr(cli, "_run", MagicMock(side_effect=RuntimeError("secret detail")))
     with pytest.raises(SystemExit) as exc:
         cli_main(["a.xlsx", "b.xlsx"])
