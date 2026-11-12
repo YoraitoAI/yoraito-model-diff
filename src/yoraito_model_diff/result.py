@@ -14,7 +14,8 @@ from openpyxl.utils import get_column_letter
 
 from yoraito_model_diff import __version__
 from yoraito_model_diff.checks import run_checks
-from yoraito_model_diff.diff import CellChange, DiffResult, diff_models
+from yoraito_model_diff.diff import PREVIEW_CELLS, CellChange, DiffResult, diff_models
+from yoraito_model_diff.diff import _shown as _cell_shown
 from yoraito_model_diff.headers import sheet_header
 from yoraito_model_diff.impact import analyze_impact_from_diff
 from yoraito_model_diff.parser import Model, parse_file, ref_to_row_col
@@ -155,8 +156,31 @@ def _offset(kind: str, index: str, delta: int) -> str:
     return n
 
 
-def _groups(changes: list[Change], structure: list[StructuralChange]) -> list[ChangeGroup]:
-    """Rows with several edits are one group; single edits stand alone; every structural event is a group."""
+def _sheet_groups(diff: DiffResult, model_a: Model, model_b: Model) -> list[ChangeGroup]:
+    """One group per sheet that was added, removed or renamed: the reviewer must see and decide each."""
+    def preview(sheet) -> list[PreviewCell]:
+        cells = sorted(sheet.cells.values(), key=lambda c: c.rc)[:PREVIEW_CELLS]
+        return [PreviewCell(cell=c.ref, value=_scalar(_cell_shown(c)), formula=c.formula) for c in cells]
+
+    out: list[ChangeGroup] = []
+    for name in diff.sheets_added:
+        sheet = model_b.sheets[name]
+        out.append(ChangeGroup(id="", kind="sheet", sheet=name, label=f"Sheet '{name}' added", sheet_change="added",
+                               cells=len(sheet.cells), preview=preview(sheet), severity="medium"))
+    for name in diff.sheets_removed:
+        sheet = model_a.sheets[name]
+        out.append(ChangeGroup(id="", kind="sheet", sheet=name, label=f"Sheet '{name}' removed", sheet_change="removed",
+                               cells=len(sheet.cells), preview=preview(sheet), severity="high"))
+    for old, new in diff.sheets_renamed:
+        out.append(ChangeGroup(id="", kind="sheet", sheet=new, label=f"Sheet '{old}' renamed to '{new}'",
+                               sheet_change="renamed", cells=len(model_b.sheets[new].cells), severity="low"))
+    return out
+
+
+def _groups(changes: list[Change], structure: list[StructuralChange],
+            sheet_groups: list[ChangeGroup] | None = None) -> list[ChangeGroup]:
+    """Rows with several edits are one group; single edits stand alone; every structural event and every
+    sheet-level change is a group (so the list a reviewer works through accounts for the whole total)."""
     by_sheet_rows: dict[tuple[str, int], list[Change]] = {}
     singles: list[ChangeGroup] = []
     for c in changes:
@@ -186,10 +210,19 @@ def _groups(changes: list[Change], structure: list[StructuralChange]) -> list[Ch
         event_groups.append(ChangeGroup(
             id=f"g{len(groups) + len(event_groups) + 1}", kind="event", sheet=e.sheet,
             label=_event_label(e), event=i, severity=e.severity))
-    def _position(g: ChangeGroup) -> int:
-        return positions[g.change_ids[0]] if g.change_ids else len(positions) + (g.event or 0)
+    sheet_level = []
+    for g in sheet_groups or []:
+        g.id = f"g{len(groups) + len(event_groups) + len(sheet_level) + 1}"
+        sheet_level.append(g)
 
-    return sorted(groups + event_groups, key=lambda g: (_SEVERITY_RANK[g.severity], _position(g)))
+    def _position(g: ChangeGroup) -> int:
+        if g.change_ids:
+            return positions[g.change_ids[0]]
+        if g.kind == "sheet":
+            return len(positions) + len(structure) + sheet_level.index(g)
+        return len(positions) + (g.event or 0)
+
+    return sorted(groups + event_groups + sheet_level, key=lambda g: (_SEVERITY_RANK[g.severity], _position(g)))
 
 
 def build_diff_report(
@@ -287,7 +320,7 @@ def build_diff_report(
         ),
         changes=changes,
         structure=structure,
-        groups=_groups(changes, structure),
+        groups=_groups(changes, structure, _sheet_groups(diff, model_a, model_b)),
         value_effects=effects,
         impact=impact,
         checks=checks,

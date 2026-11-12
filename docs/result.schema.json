@@ -194,7 +194,8 @@
           "enum": [
             "row",
             "single",
-            "event"
+            "event",
+            "sheet"
           ],
           "title": "Kind",
           "type": "string"
@@ -204,7 +205,7 @@
           "type": "string"
         },
         "label": {
-          "description": "What the group is, in one line ('Row 5', 'B7', 'Rows 10-12 inserted').",
+          "description": "What the group is, in one line ('Row 5', 'B7', 'Rows 10-12 inserted', \"Sheet 'Scenarios' added\").",
           "title": "Label",
           "type": "string"
         },
@@ -242,6 +243,39 @@
           "default": null,
           "description": "0-based position in 'structure' for an event group.",
           "title": "Event"
+        },
+        "sheet_change": {
+          "anyOf": [
+            {
+              "enum": [
+                "added",
+                "removed",
+                "renamed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set for a sheet group: what happened to the whole sheet.",
+          "title": "Sheet Change"
+        },
+        "cells": {
+          "default": 0,
+          "description": "Sheet group: non-empty cells in the sheet that was added or removed.",
+          "title": "Cells",
+          "type": "integer"
+        },
+        "preview": {
+          "default": [],
+          "description": "Sheet group: the first cells of an added or removed sheet, so the reviewer sees what is in it and not only its name.",
+          "items": {
+            "$ref": "#/$defs/PreviewCell"
+          },
+          "title": "Preview",
+          "type": "array"
         },
         "severity": {
           "default": "low",

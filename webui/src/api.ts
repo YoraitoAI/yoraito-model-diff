@@ -44,12 +44,15 @@ export interface StructuralChange {
 
 export interface ChangeGroup {
   id: string;
-  kind: "row" | "single" | "event";
+  kind: "row" | "single" | "event" | "sheet";
   sheet: string;
   label: string;
   index: string | null;
   change_ids: string[];
   event: number | null;
+  sheet_change: "added" | "removed" | "renamed" | null;
+  cells: number;
+  preview: PreviewCell[];
   severity: "high" | "medium" | "low";
 }
 
@@ -150,4 +153,20 @@ export function decide(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ target, choice, comment, reviewer }),
   });
+}
+
+/** "1 row" / "2 rows". */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * Is a review item decided? Same rule as the server (review.py): a decision on the group itself, or a
+ * decision on every one of its changed cells. A group with no changed cells (an inserted/deleted row or
+ * column, an added/removed/renamed sheet) needs a decision of its own.
+ */
+export function isGroupDecided(g: ChangeGroup, decisions: Decision[]): boolean {
+  const targets = new Set(decisions.map((d) => d.target));
+  if (targets.has(g.id)) return true;
+  return g.change_ids.length > 0 && g.change_ids.every((id) => targets.has(id));
 }

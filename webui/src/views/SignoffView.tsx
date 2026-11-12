@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, Decision, DiffReport, Review } from "../api";
+import { api, Decision, DiffReport, isGroupDecided, plural, Review } from "../api";
 
 interface Props {
   reviewId: string;
@@ -61,17 +61,20 @@ export default function SignoffView({ reviewId, onBack }: Props) {
   const groupById = new Map(report.groups.map((g) => [g.id, g]));
   const labelFor = (target: string): string => {
     const g = groupById.get(target);
-    if (g) return `${g.label} (${g.change_ids.length} change${g.change_ids.length > 1 ? "s" : ""})`;
+    if (g) return g.change_ids.length > 1 ? `${g.label} (${plural(g.change_ids.length, "change")})` : g.label;
     const c = changeById.get(target);
-    return c ? `${c.sheet}.${c.cell}` : target;
+    return c ? c.cell : target;
   };
+  const sheetFor = (target: string): string => groupById.get(target)?.sheet ?? changeById.get(target)?.sheet ?? "—";
   const cellFor = (target: string): string => {
     const c = changeById.get(target);
-    if (c) return `${c.sheet}.${c.cell}`;
+    if (c) return c.cell;
     const g = groupById.get(target);
     if (g) return g.change_ids.map((id) => changeById.get(id)?.cell).filter(Boolean).slice(0, 3).join(", ") || "—";
     return "—";
   };
+  const decidedItems = report.groups.filter((g) => isGroupDecided(g, decisions)).length;
+  const allDecided = decidedItems >= report.groups.length;
 
   return (
     <>
@@ -87,13 +90,15 @@ export default function SignoffView({ reviewId, onBack }: Props) {
           <div className="card">
             <div className="card-title">Review decisions</div>
             <div className="card-sub">
-              {decisions.length} of {report.changes.length} changes decided
+              {decidedItems} of {plural(report.groups.length, "item")} decided (changed cells, inserted or deleted
+              rows and columns, and sheet changes)
             </div>
             <table className="table">
               <thead>
                 <tr>
-                  <th>CHANGE</th>
-                  <th>CELL</th>
+                  <th>ITEM</th>
+                  <th>SHEET</th>
+                  <th>CELLS</th>
                   <th>DECISION</th>
                   <th>COMMENT</th>
                 </tr>
@@ -102,6 +107,7 @@ export default function SignoffView({ reviewId, onBack }: Props) {
                 {decisions.map((d) => (
                   <tr key={d.target}>
                     <td>{labelFor(d.target)}</td>
+                    <td>{sheetFor(d.target)}</td>
                     <td>{cellFor(d.target)}</td>
                     <td>
                       <span className={`status-pill ${d.choice}`}>{DECIDED[d.choice]}</span>
@@ -111,7 +117,7 @@ export default function SignoffView({ reviewId, onBack }: Props) {
                 ))}
                 {decisions.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="empty">
+                    <td colSpan={5} className="empty">
                       Nothing decided yet.
                     </td>
                   </tr>
@@ -136,7 +142,7 @@ export default function SignoffView({ reviewId, onBack }: Props) {
               engine {report.engine_version} · schema {report.schema_version} · {report.summary.total_changes} changes
             </div>
             {review?.status !== "signed_off" ? (
-              <button className="primary-btn" onClick={sign} disabled={busy || decisions.length < report.changes.length}>
+              <button className="primary-btn" onClick={sign} disabled={busy || !allDecided}>
                 {busy ? "Signing…" : "Sign and export"}
               </button>
             ) : (

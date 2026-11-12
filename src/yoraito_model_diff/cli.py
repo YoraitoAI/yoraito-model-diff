@@ -208,7 +208,7 @@ def _review_command(rest: list[str]) -> None:
     p_decide.add_argument("--comment", default="")
     p_decide.add_argument("--reviewer", default="user")
 
-    p_sign = sub.add_parser("sign", help="Sign off a review once every change has a decision")
+    p_sign = sub.add_parser("sign", help="Sign off a review once every item (changed cell, row/column change, sheet change) has a decision")
     p_sign.add_argument("review_id")
     p_sign.add_argument("--reviewer", default="user")
 

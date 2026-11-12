@@ -1,8 +1,8 @@
 """Review workflow (Phase 6): decide on changes, sign off, and carry the review in a file.
 
 A review lives in a local DuckDB (`reviews.db`, or ``YORAITO_REVIEW_DB``). It stores the exact
-result object plus one decision per change id. When every change has a decision the review is
-``reviewed``; signing off computes an HMAC-SHA256 over the report and the decisions, so later
+result object plus one decision per change id or group. When everything has a decision (every changed
+cell, and every inserted/deleted/moved line and added/removed/renamed sheet) the review is ``reviewed``; signing off computes an HMAC-SHA256 over the report and the decisions, so later
 tampering with the store (or the file) is detectable — tamper evidence, not a PKI signature:
 the signing key is held locally (``YORAITO_SIGNING_KEY`` or auto-generated and kept in the store).
 A review can be exported to a JSON package and imported elsewhere.
@@ -123,14 +123,22 @@ class ReviewStore:
                            ["reviewed" if self._undecided(review_id) == [] else "open", review_id])
 
     def _undecided(self, review_id: str) -> list[str]:
-        """Change ids without a decision, directly or through their group."""
+        """What still needs a decision before the review counts as reviewed or can be signed.
+
+        * a changed cell needs a decision, directly or through its group;
+        * a group with no changed cells of its own (an inserted/deleted/moved row or column, an added,
+          removed or renamed sheet) needs a decision of its own.
+        Ids are returned: change ids ("c3") and group ids ("g7").
+        """
         report, decisions = self._load(review_id)
         decided: set[str] = set()
         group_members: dict[str, list[str]] = {g.id: g.change_ids for g in report.groups}
         for d in decisions:
             decided.add(d.target)
             decided.update(group_members.get(d.target, []))
-        return [c.id for c in report.changes if c.id not in decided]
+        missing = [c.id for c in report.changes if c.id not in decided]
+        missing += [g.id for g in report.groups if not g.change_ids and g.id not in decided]
+        return missing
 
     def get_review(self, review_id: str) -> tuple[DiffReport, str]:
         """The report with its decisions merged in, and the store's status string."""
@@ -151,9 +159,10 @@ class ReviewStore:
             raise ReviewError(f"Unknown review: {review_id}")
         if row[0] == "signed_off":
             raise ReviewError(f"Review {review_id} is already signed off.")
-        if self._undecided(review_id):
-            raise ReviewError(f"Review {review_id} still has undecided changes: "
-                              f"{', '.join(self._undecided(review_id)[:5])}...")
+        undecided = self._undecided(review_id)
+        if undecided:
+            raise ReviewError(f"Review {review_id} still has {len(undecided)} undecided item(s): "
+                              f"{', '.join(undecided[:5])}{'...' if len(undecided) > 5 else ''}")
         key = self._signing_key(review_id)
         signed_at = datetime.now().isoformat()
         payload = self._payload(review_id, reviewer, signed_at)

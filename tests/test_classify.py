@@ -165,5 +165,6 @@ def test_report_shape_is_unchanged_for_surfaces(tmp_path):
     assert isinstance(report, DiffReport)
     data = report.model_dump(mode="json")
     assert set(data["summary"]) >= {"high_impact", "checks_failed"}
-    assert all(set(g) == {"id", "kind", "sheet", "label", "index", "change_ids", "event", "severity"}
+    assert all(set(g) == {"id", "kind", "sheet", "label", "index", "change_ids", "event", "sheet_change", "cells",
+                                  "preview", "severity"}
                for g in data["groups"])
