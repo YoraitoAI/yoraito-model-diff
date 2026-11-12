@@ -9,6 +9,7 @@ sys.path.insert(0, "src")
 
 from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.diff import diff_models, DiffResult
+from yoraito_model_diff.result import compare_models
 from yoraito_model_diff.ai_summary import (
     build_diff_summary, generate_ai_summary, _basic_summary
 )
@@ -36,7 +37,7 @@ def test_build_diff_summary():
     path_b = Path("/tmp/test_ai_b.xlsx")
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
-    result = diff_models(model_a, model_b)
+    result = compare_models(model_a, model_b)
     summary = build_diff_summary(result)
     assert "File A:" in summary
     assert "File B:" in summary
@@ -51,7 +52,7 @@ def test_generate_ai_summary_no_changes():
     path_b = Path("/tmp/test_ai_d.xlsx")
     model_a = _make_model(path_a, data)
     model_b = _make_model(path_b, data)
-    result = diff_models(model_a, model_b)
+    result = compare_models(model_a, model_b)
     summary = generate_ai_summary(result, None)
     assert "No changes detected" in summary
 
@@ -64,7 +65,7 @@ def test_generate_ai_summary_basic():
     path_b = Path("/tmp/test_ai_f.xlsx")
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
-    result = diff_models(model_a, model_b)
+    result = compare_models(model_a, model_b)
     summary = generate_ai_summary(result, None)
     assert "Total changes:" in summary
     assert "cells changed" in summary
@@ -79,7 +80,7 @@ def test_basic_summary():
     path_b = Path("/tmp/test_ai_h.xlsx")
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
-    result = diff_models(model_a, model_b)
+    result = compare_models(model_a, model_b)
     summary = _basic_summary(result)
     assert "Total changes: 1" in summary
     assert "1 cells changed" in summary
@@ -93,7 +94,7 @@ def test_generate_ai_summary_with_mock_llm():
     path_b = Path("/tmp/test_ai_j.xlsx")
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
-    result = diff_models(model_a, model_b)
+    result = compare_models(model_a, model_b)
 
     def mock_llm(system, user):
         return "Revenue increased from 1000 to 1200."
@@ -110,7 +111,7 @@ def test_generate_ai_summary_llm_failure():
     path_b = Path("/tmp/test_ai_l.xlsx")
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
-    result = diff_models(model_a, model_b)
+    result = compare_models(model_a, model_b)
 
     def failing_llm(system, user):
         raise Exception("API error")
@@ -121,14 +122,11 @@ def test_generate_ai_summary_llm_failure():
 
 
 def test_get_llm_call_none_when_nothing_configured(monkeypatch):
-    """No YORAITO_AI_* settings and no local Ollama -> no LLM (and no crash)."""
+    """No YORAITO_AI_* settings -> no LLM, even if a local Ollama is running (AI is off by default)."""
     import yoraito_model_diff.llm as llm
     for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
         monkeypatch.delenv(key, raising=False)
-
-    def no_ollama(*args, **kwargs):
-        raise OSError("connection refused")
-    monkeypatch.setattr(llm, "_fetch_json", no_ollama)
+    monkeypatch.setattr(llm, "_fetch_json", lambda url, timeout=2: {"models": [{"name": "qwen3.5:4b"}]})
     assert get_llm_call() is None
 
 
@@ -145,7 +143,8 @@ def test_legacy_env_vars_are_ignored(monkeypatch):
 def test_ollama_uses_installed_model_not_a_hardcoded_one(monkeypatch):
     """Regression: the app asked Ollama for 'llama3.2' even when only another model was installed."""
     import yoraito_model_diff.llm as llm
-    for key in ["YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
+    monkeypatch.setenv("YORAITO_AI_PROVIDER", "ollama")
+    for key in ["YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL"]:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(llm, "_fetch_json", lambda url, timeout=2: {"models": [{"name": "qwen3.5:4b"}]})
 

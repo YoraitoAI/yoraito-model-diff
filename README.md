@@ -8,10 +8,14 @@ Like `git diff` but for `.xlsx`. Every number has a receipt.
 
 - **Cell-level diff** — Compare every cell across two models
 - **Formula analysis** — Detect formula changes, dependency impact
-- **Shifted reference detection** — LCS-based detection reports likely row/column insertions (informational; cells are still compared by address)
+- **Inserted rows and columns** — Real 2D alignment: an inserted row is one structural event, not hundreds of "changed" cells; formulas are compared in relative form so a formula that moved with its row is not a change
+- **Classify, group, rank** — Every change says why it changed and how much it matters (impact-based severity); related changes are grouped per row and ranked high-first for review
+- **Sanity checks** — Flags `#REF!` formulas, formulas reading blank newly-inserted lines, and formula edits that did not move the value
+- **Review workflow with sign-off** — Mark each change (or row group) approved/rejected, sign off with a tamper-evident HMAC signature, export/import the review as a JSON package (`yoraito-model-diff review …`)
+- **New web UI** — React app (start → review → sign-off) served locally at `http://localhost:17842`; rebuild it with `npm run build` in `webui/` (a prebuilt copy is included)
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
-- **AI summaries** — LLM explains changes in plain English (optional)
+- **AI summaries (off by default)** — Only runs when you configure a provider with `YORAITO_AI_*` (a running Ollama alone never turns it on). Every sentence cites the cells it describes, and the reply is checked against the diff: unknown citations are marked `[unverified]` and numbers that appear nowhere in the diff are flagged. The UI can show the exact prompt text before anything is sent.
 - **Version history** — Save, diff, rollback, and branch models (DuckDB, one history per file). Rollback updates the history only; it does not rewrite your file
 - **Multiple export formats** — Console, HTML, Markdown, JSON, PDF
 - **MCP server** — Expose all operations as MCP tools for AI agents
@@ -46,7 +50,7 @@ yoraito-model-diff a.xlsx b.xlsx --formulas
 # Show impact analysis
 yoraito-model-diff a.xlsx b.xlsx --impact
 
-# Detect shifted references
+# Show structural changes (inserted/deleted/moved rows and columns)
 yoraito-model-diff a.xlsx b.xlsx --shifts
 
 # AI summary
@@ -84,12 +88,40 @@ yoraito-model-diff rollback model.xlsx <version_id>
 yoraito-model-diff branch model.xlsx scenario-a
 ```
 
+### Review workflow
+
+```bash
+# Start a review of a diff
+yoraito-model-diff review start a.xlsx b.xlsx
+# → Review started: r20261112-7bddc0
+
+# Decide on a change or row group by id (approved / rejected / needs_info / skipped)
+yoraito-model-diff review decide r20261112-7bddc0 c3 approved --comment "matches signed-off budget"
+yoraito-model-diff review decide r20261112-7bddc0 g1 approved
+
+# Sign off once every change has a decision, then check integrity later
+yoraito-model-diff review sign r20261112-7bddc0 --reviewer amy
+yoraito-model-diff review verify r20261112-7bddc0
+
+# Carry a review to another machine or store
+yoraito-model-diff review export r20261112-7bddc0 review.json
+yoraito-model-diff review import review.json
+```
+
+Reviews are stored locally in `reviews.db` (override with `YORAITO_REVIEW_DB`). The signature is
+tamper evidence: `verify` fails if the report or any decision is altered after sign-off.
+
 ### Google Sheets
 
 ```bash
-# Diff two public Google Sheets
+# Diff two Google Sheets by link (public sheets need no setup)
 yoraito-model-diff --sheets <url_a> <url_b>
 ```
+
+Private sheets: install the extra (`pip install "yoraito-model-diff[sheets]"`) and set
+`YORAITO_GOOGLE_CREDENTIALS` to the path of a service-account JSON file **on the machine running the
+tool**. The path is read only from this environment variable, never from a web request, CLI argument or
+MCP call. Share the sheet with the service account's email.
 
 ### Web App (Local)
 
@@ -177,9 +209,10 @@ yoraito-model-diff a.xlsx b.xlsx --ai-summary
 Supports local models (Ollama, MLX, vLLM, llama.cpp) and cloud providers (OpenAI, Anthropic, Google, OpenRouter).
 
 - Only the `YORAITO_AI_*` variables are read. `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` are deliberately ignored, so a key in your shell can never silently send model data to a cloud provider.
-- With nothing configured, a locally running Ollama is detected and **its first installed model is used** (set `YORAITO_AI_MODEL` to choose another).
+- **AI is off unless you configure a provider** (`YORAITO_AI_PROVIDER`, or `YORAITO_AI_API_KEY`/`YORAITO_AI_BASE_URL`). A running Ollama is shown as *available* in the UI but is never used until you opt in. Set `YORAITO_AI_PROVIDER=ollama` to use its first installed model (or pick one with `YORAITO_AI_MODEL`).
+- Summaries are audited: every sentence must cite the cells it describes, and numbers that appear nowhere in the diff are flagged.
 - `YORAITO_AI_TIMEOUT` (seconds, default 120) controls how long to wait; slow local models may need more.
-- With no AI available you get a plain count summary instead.
+- With no AI configured you get a plain count summary instead.
 
 ## Architecture
 
@@ -199,22 +232,52 @@ Supports local models (Ollama, MLX, vLLM, llama.cpp) and cloud providers (OpenAI
 - Row/column insertions are *reported* but cells are still compared by address, so one inserted row can produce many "changed" cells.
 - The Excel and Google Sheets add-ins are prototypes (see above).
 
-## Security notes (web app)
+## Limits and safety
 
-The web app binds to `127.0.0.1`, accepts only `localhost` host names, and rejects cross-site requests. It has no login, so run it only on a machine you trust. Uploads are capped (default 50 MB, `YORAITO_MAX_UPLOAD_MB`) and their temp copies are always deleted.
+**Reading files is bounded** (web, CLI and MCP all use the same limits). Override with environment variables:
+
+| Limit | Default | Variable |
+|---|---|---|
+| File size (CLI/MCP; web uploads are capped separately, see below) | 200 MB | `YORAITO_MAX_FILE_MB` |
+| Unpacked size of an `.xlsx` | 1 GB | `YORAITO_MAX_UNCOMPRESSED_MB` |
+| Compression ratio of any single entry over 50 MB (zip-bomb guard) | 200:1 | `YORAITO_MAX_ZIP_RATIO` |
+| Cells per workbook | 5,000,000 | `YORAITO_MAX_CELLS` |
+| Time to read a workbook | 120 s | `YORAITO_PARSE_TIMEOUT_S` |
+| Web upload size | 50 MB | `YORAITO_MAX_UPLOAD_MB` |
+
+Zip and sheet-dimension checks run *before* the workbook is loaded. The time limit is cooperative (checked while
+cells are read); a single enormous `load_workbook` step cannot be interrupted, which is why the pre-flight checks exist.
+XML-bomb workbooks (entity expansion) are refused: `defusedxml` is a required dependency.
+
+**Errors are safe by design.** Users see short, actionable messages (for example "The workbook has more than
+5,000,000 cells…") with a stable `code` in the web API. Unexpected failures show only `Internal error (ref ab12cd)`;
+the full traceback goes to the local log (stderr, or the file in `YORAITO_LOG_FILE`; level via `YORAITO_LOG_LEVEL`).
+Use `--debug` on the CLI for tracebacks. The log records event codes and counts, not cell contents.
+
+**Web app.** Binds to `127.0.0.1`, accepts only `localhost` host names, rejects cross-site requests, serves no
+`/docs`/`/openapi.json`, and always deletes uploaded temp copies. It has no login, so run it only on a machine you trust.
 
 ## Development
 
 ```bash
-# Install dev dependencies
-pip install -e ".[dev]"
+# Reproducible setup (uses the committed uv.lock, same as CI)
+uv sync --locked --all-extras
+uv run pytest
 
-# Run tests
+# or with pip
+pip install -e ".[all,dev]"
 pytest
 
 # Run specific test file
 pytest tests/test_diff.py -v
+
+# Dependency licence check (also runs in CI): MIT-compatible only
+python scripts/check_licenses.py
 ```
+
+CI (`.github/workflows/ci.yml`) runs on Linux, macOS and Windows with Python 3.11, 3.12 and 3.13: it checks that `uv.lock`
+is current, installs strictly from the lockfile, runs the licence check, and runs the full test suite including the MCP tests.
+The MCP server needs `mcp>=2.0`.
 
 ## License
 

@@ -84,11 +84,10 @@ def test_diff_added_cells(tmp_path):
     model_b = _make_model(path_b, data_b)
     result = diff_models(model_a, model_b)
     assert result.total_changes == 1
-    assert result.cells_added == 1
-    change = result.cell_changes[0]
-    assert change.change_type == "added"
-    assert change.cell_ref == "B1"
-    assert change.new_value == 1000
+    # column B is new: one structural event with a preview, not a change per cell
+    assert result.cells_added == 0
+    assert [(s.kind, s.index, s.count, s.affected_cells) for s in result.structure] == [("column_inserted", 2, 1, 1)]
+    assert result.structure[0].preview == [("B1", 1000, None)]
 
 
 def test_diff_removed_cells(tmp_path):
@@ -101,11 +100,9 @@ def test_diff_removed_cells(tmp_path):
     model_b = _make_model(path_b, data_b)
     result = diff_models(model_a, model_b)
     assert result.total_changes == 1
-    assert result.cells_removed == 1
-    change = result.cell_changes[0]
-    assert change.change_type == "removed"
-    assert change.cell_ref == "B1"
-    assert change.old_value == 1000
+    assert result.cells_removed == 0
+    assert [(s.kind, s.index, s.count) for s in result.structure] == [("column_deleted", 2, 1)]
+    assert result.structure[0].preview == [("B1", 1000, None)]
 
 
 def test_diff_added_sheets(tmp_path):
@@ -171,8 +168,10 @@ def test_diff_multiple_changes(tmp_path):
     model_b = _make_model(path_b, data_b)
     result = diff_models(model_a, model_b)
     assert result.cells_changed == 2  # B1 value, A2 value
-    assert result.cells_added == 2  # A3, B3
-    assert result.total_changes == 4
+    # row 3 is new: one structural event instead of one change per cell
+    assert result.cells_added == 0
+    assert [(s.kind, s.index, s.count, s.affected_cells) for s in result.structure] == [("row_inserted", 3, 1, 2)]
+    assert result.total_changes == 3
 
 
 def test_diff_files_function(tmp_path):
@@ -202,4 +201,5 @@ def test_diff_summary(tmp_path):
     result = diff_models(model_a, model_b)
     summary = result.summary()
     assert "Cells changed: 2" in summary
-    assert "Cells added: 1" in summary
+    assert "Cells added: 0" in summary
+    assert [(s.kind, s.index) for s in result.structure] == [("column_inserted", 3)]

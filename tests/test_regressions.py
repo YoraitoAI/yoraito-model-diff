@@ -16,6 +16,7 @@ sys.path.insert(0, "src")
 from fastapi.testclient import TestClient
 
 from yoraito_model_diff.diff import diff_models
+from yoraito_model_diff.result import compare_models
 from yoraito_model_diff.formula import parse_formula
 from yoraito_model_diff.impact import DependencyGraph
 from yoraito_model_diff.parser import parse_file
@@ -64,7 +65,7 @@ def test_upload_filename_cannot_escape_temp_dir(tmp_path, monkeypatch):
     })
     assert r.status_code == 200
     assert not (tmp_path / "PROOF.xlsx").exists()
-    assert r.json()["file_a"] == "PROOF.xlsx"  # only the base name is echoed back
+    assert r.json()["files"]["a"]["name"] == "PROOF.xlsx"  # only the base name is echoed back
 
 
 def test_upload_rejects_unsupported_extension():
@@ -130,14 +131,14 @@ def test_failed_request_also_cleans_temp(tmp_path, monkeypatch):
         "file_a": ("a.xlsx", b"not a real workbook", "x"),
         "file_b": ("b.xlsx", xlsx_bytes(SAMPLE), "x"),
     })
-    assert r.status_code == 400
+    assert r.status_code == 422 and r.json()["code"] == "corrupt_workbook"
     assert list(tmp_path.glob("yoraito-*")) == []
 
 
 def test_index_page_decodes_as_utf8():
-    """The em dash in the subtitle used to render as 'â€"' (Windows default encoding)."""
+    """The served page must decode cleanly (the legacy page used to render 'â€"' on Windows)."""
     r = client.get("/")
-    assert "—" in r.text
+    assert "model-diff" in r.text  # the React build (or the legacy page, also fine)
     assert "â€" not in r.text
 
 
@@ -147,7 +148,7 @@ def test_html_report_escapes_sheet_names(tmp_path):
     evil = "<img src=x onerror=alert(1)>"
     a = parse_file(make_xlsx(tmp_path / "a.xlsx", {evil: {"A1": 1}}))
     b = parse_file(make_xlsx(tmp_path / "b.xlsx", {evil: {"A1": 2}}))
-    html = generate_html(diff_models(a, b))
+    html = generate_html(compare_models(a, b))
     assert evil not in html
     assert "&lt;img src=x onerror=alert(1)&gt;" in html
 

@@ -7,10 +7,35 @@ import sys
 import os
 from pathlib import Path
 
+from yoraito_model_diff.errors import ModelDiffError, internal_error_message, new_reference
+from yoraito_model_diff.log import configure_logging, get_logger
+
+log = get_logger("cli")
+
 
 def main(argv: list[str] | None = None) -> None:
+    """Entry point. Expected problems print a safe message; unexpected ones print a ref id
+    (details in the log). ``--debug`` re-raises with the full traceback."""
     if argv is None:
         argv = sys.argv[1:]
+    debug = "--debug" in argv
+    argv = [a for a in argv if a != "--debug"]
+    configure_logging(debug)
+    try:
+        _run(argv)
+    except ModelDiffError as e:
+        print(f"Error: {e.message}", file=sys.stderr)
+        sys.exit(1)
+    except Exception:
+        if debug:
+            raise
+        ref = new_reference()
+        log.error("internal_error ref=%s", ref, exc_info=True)
+        print(f"Error: {internal_error_message(ref)}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _run(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(
         prog="yoraito-model-diff",
         description="Diff two Excel/CSV financial models and show what changed.",
@@ -22,10 +47,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", help="Output file path (for html, markdown, json, pdf)")
     parser.add_argument("--formulas", action="store_true", help="Show formula changes")
     parser.add_argument("--impact", action="store_true", help="Show impact analysis")
-    parser.add_argument("--shifts", action="store_true", help="Show shifted reference detection")
+    parser.add_argument("--shifts", action="store_true", help="Show structural changes (inserted/deleted/moved rows and columns)")
     parser.add_argument("--ai-summary", action="store_true", help="Generate AI summary")
     parser.add_argument("--sheets", nargs=2, metavar=("URL_A", "URL_B"),
                         help="Diff two Google Sheets by URL")
+    parser.add_argument("--debug", action="store_true", help="Show full tracebacks and debug logging")
     parser.add_argument("--version", action="version", version="%(prog)s 0.1.0.dev0")
 
     # Handle version subcommands manually (before argparse)
@@ -76,10 +102,9 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("version_a")
             p.add_argument("version_b")
             a = p.parse_args(rest)
-            from yoraito_model_diff.version import diff_versions
-            result = diff_versions(a.file, a.version_a, a.version_b)
+            from yoraito_model_diff.version import compare_versions
             from yoraito_model_diff.report import generate_console
-            print(generate_console(result))
+            print(generate_console(compare_versions(a.file, a.version_a, a.version_b)))
             return
         elif cmd == "rollback":
             import argparse as _ap
@@ -112,6 +137,10 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Created branch: {a.branch_name}")
             return
 
+    # Handle review subcommand (before argparse, like the version commands)
+    if argv and argv[0] == "review":
+        return _review_command(argv[1:])
+
     # Handle web subcommand
     if argv and argv[0] == "web":
         try:
@@ -137,128 +166,132 @@ def main(argv: list[str] | None = None) -> None:
         parser.print_help()
         return
 
-    # Handle Google Sheets diff
+    from yoraito_model_diff.result import compare_models, compare_paths
+
     if args.sheets:
-        from yoraito_model_diff.gsheets import parse_google_sheet
+        from yoraito_model_diff.gsheets import parse_google_sheet_from_env
         url_a, url_b = args.sheets
-        model_a = parse_google_sheet(url_a, public=True)
-        model_b = parse_google_sheet(url_b, public=True)
-        from yoraito_model_diff.diff import diff_models
-        result = diff_models(model_a, model_b)
-        from yoraito_model_diff.report import write_report
-        if args.format == "console":
-            write_report(result, None, "console")
-        else:
-            if not args.out:
-                print(f"Error: --out is required for {args.format} format")
+        report = compare_models(parse_google_sheet_from_env(url_a), parse_google_sheet_from_env(url_b))
+    else:
+        if args.file_a is None or args.file_b is None:
+            print("Error: both file_a and file_b are required")
+            sys.exit(1)
+        path_a, path_b = Path(args.file_a), Path(args.file_b)
+        for path in (path_a, path_b):
+            if not path.exists():
+                print(f"Error: file not found: {path}")
+                sys.exit(1)
+        report = compare_paths(path_a, path_b)
+
+    _emit(report, args)
+
+
+def _review_command(rest: list[str]) -> None:
+    """`review start|list|show|decide|sign|verify|export|import` — the Phase 6 review workflow."""
+    import argparse as _ap
+    p = _ap.ArgumentParser(prog="yoraito-model-diff review")
+    sub = p.add_subparsers(dest="action", required=True)
+
+    p_start = sub.add_parser("start", help="Start a review of the diff of two files")
+    p_start.add_argument("file_a")
+    p_start.add_argument("file_b")
+
+    sub.add_parser("list", help="List reviews in the store")
+
+    p_show = sub.add_parser("show", help="Show a review: decisions and status")
+    p_show.add_argument("review_id")
+
+    p_decide = sub.add_parser("decide", help="Decide on a change or group (by id, e.g. c3 or g1)")
+    p_decide.add_argument("review_id")
+    p_decide.add_argument("target")
+    p_decide.add_argument("choice", choices=["approved", "rejected", "needs_info", "skipped"])
+    p_decide.add_argument("--comment", default="")
+    p_decide.add_argument("--reviewer", default="user")
+
+    p_sign = sub.add_parser("sign", help="Sign off a review once every change has a decision")
+    p_sign.add_argument("review_id")
+    p_sign.add_argument("--reviewer", default="user")
+
+    p_verify = sub.add_parser("verify", help="Check that a signed review has not been altered")
+    p_verify.add_argument("review_id")
+
+    p_export = sub.add_parser("export", help="Write a review package (JSON)")
+    p_export.add_argument("review_id")
+    p_export.add_argument("out")
+
+    p_import = sub.add_parser("import", help="Import a review package (JSON)")
+    p_import.add_argument("package")
+
+    a = p.parse_args(rest)
+
+    from yoraito_model_diff.review import ReviewStore
+
+    store = ReviewStore()
+    try:
+        if a.action == "start":
+            from yoraito_model_diff.result import compare_paths
+            report = compare_paths(Path(a.file_a), Path(a.file_b))
+            review_id = store.start_review(report)
+            print(f"Review started: {review_id}")
+            print(f"  {report.files.a.name} vs {report.files.b.name}: {report.summary.total_changes} changes")
+        elif a.action == "list":
+            rows = store.list_reviews()
+            if not rows:
+                print("No reviews found.")
                 return
-            write_report(result, args.out, args.format)
-            print(f"Report written to {args.out}")
-        return
+            for r in rows:
+                print(f"  {r['review_id']}  {r['created_at'][:19]}  {r['status']:<10}  {r['file_a']} vs {r['file_b']}")
+        elif a.action == "show":
+            report, status = store.get_review(a.review_id)
+            print(f"Review {a.review_id}: {status}")
+            print(f"  {report.files.a.name} vs {report.files.b.name}")
+            for d in (report.review.decisions if report.review else []):
+                comment = f" — {d.comment}" if d.comment else ""
+                print(f"  {d.target}: {d.choice} ({d.reviewer}){comment}")
+        elif a.action == "decide":
+            store.decide(a.review_id, a.target, a.choice, a.comment, a.reviewer)
+            report, status = store.get_review(a.review_id)
+            print(f"{a.target}: {a.choice}. Status: {status}")
+        elif a.action == "sign":
+            signature = store.sign_off(a.review_id, a.reviewer)
+            print(f"Signed off by {a.reviewer}.")
+            print(f"  Signature: {signature[:16]}... (HMAC-SHA256; verify with: review verify {a.review_id})")
+        elif a.action == "verify":
+            ok = store.verify(a.review_id)
+            print("PASS: the report and decisions match the signature." if ok
+                  else "FAIL: the review does not match its signature — it was altered or is not signed.")
+            if not ok:
+                sys.exit(1)
+        elif a.action == "export":
+            path = store.export_package(a.review_id, a.out)
+            print(f"Review package written to {path}")
+        elif a.action == "import":
+            review_id = store.import_package(a.package)
+            print(f"Imported review: {review_id}")
+    finally:
+        store.close()
 
-    if args.file_a is None or args.file_b is None:
-        print("Error: both file_a and file_b are required")
+
+def _emit(report, args) -> None:
+    """Render the single result object the way the flags ask (nothing is recomputed here)."""
+    from yoraito_model_diff.report import generate_console, write_report
+
+    if args.format == "console":
+        print(generate_console(report, show_formulas=args.formulas, show_shifts=args.shifts,
+                               show_impact=args.impact))
+    elif not args.out:
+        print(f"Error: --out is required for {args.format} format")
         sys.exit(1)
-
-    path_a = Path(args.file_a)
-    path_b = Path(args.file_b)
-
-    if not path_a.exists():
-        print(f"Error: file not found: {path_a}")
-        sys.exit(1)
-    if not path_b.exists():
-        print(f"Error: file not found: {path_b}")
-        sys.exit(1)
-
-    from yoraito_model_diff.parser import parse_files
-    from yoraito_model_diff.diff import diff_models, diff_files
-
-    model_a, model_b = parse_files(path_a, path_b)
-    result = diff_models(model_a, model_b)
-
-    print(f"File A: {path_a.name} ({len(model_a.sheets)} sheets, {sum(len(s.cells) for s in model_a.sheets.values())} cells)")
-    print(f"File B: {path_b.name} ({len(model_b.sheets)} sheets, {sum(len(s.cells) for s in model_b.sheets.values())} cells)")
-    print()
-
-    if result.sheets_added:
-        print(f"Sheets added: {', '.join(result.sheets_added)}")
-    if result.sheets_removed:
-        print(f"Sheets removed: {', '.join(result.sheets_removed)}")
-    if result.sheets_renamed:
-        print("Sheets renamed: " + ", ".join(f"{o} -> {n}" for o, n in result.sheets_renamed))
-    if result.sheets_unchanged:
-        print(f"Sheets unchanged: {', '.join(result.sheets_unchanged)}")
-    print()
-
-    print(f"Total changes: {result.total_changes}")
-    print(f"  Cells changed: {result.cells_changed}")
-    print(f"  Cells added: {result.cells_added}")
-    print(f"  Cells removed: {result.cells_removed}")
-    if result.cells_format_changed:
-        print(f"  Format changed: {result.cells_format_changed}")
-    print()
-
-    if args.formulas:
-        from yoraito_model_diff.formula import compare_formulas, summarize_formula_change
-        print("Formula changes:")
-        for change in result.cell_changes:
-            if change.old_formula or change.new_formula:
-                fc = compare_formulas(change.old_formula, change.new_formula)
-                if fc:
-                    print(f"  {change.sheet}!{change.cell_ref}: {summarize_formula_change(fc)}")
-        print()
-
-    if result.named_ranges_added or result.named_ranges_removed or result.named_ranges_changed:
-        print("Named ranges:")
-        for name in result.named_ranges_added:
-            print(f"  + {name}: {model_b.named_ranges[name].ref}")
-        for name in result.named_ranges_removed:
-            print(f"  - {name}: {model_a.named_ranges[name].ref}")
-        for name, old_ref, new_ref in result.named_ranges_changed:
-            print(f"  ~ {name}: {old_ref} -> {new_ref}")
-        print()
-
-    if args.shifts and result.shifted:
-        from yoraito_model_diff.shifted import summarize_shifts
-        print("Shifted references:")
-        for s in summarize_shifts(result.shifted):
-            print(f"  {s}")
-        print()
-
-    if args.impact:
-        from yoraito_model_diff.impact import analyze_impact_from_diff
-        from yoraito_model_diff.parser import parse_file
-        model_b = parse_file(path_b)
-        impacts = analyze_impact_from_diff(model_b, result)
-        print("Impact analysis:")
-        for imp in impacts:
-            if imp.impact_count > 0:
-                print(f"  {imp.sheet}!{imp.cell_ref}: {imp.impact_count} dependent(s){' (HIGH IMPACT)' if imp.is_high_impact else ''}")
-                if imp.impact_chain:
-                    for chain in imp.impact_chain[:3]:
-                        print(f"    chain: {' -> '.join(chain)}")
-        if not any(imp.impact_count > 0 for imp in impacts):
-            print("  No downstream dependents found.")
-        print()
 
     if args.ai_summary:
         from yoraito_model_diff.ai_summary import generate_ai_summary
-        summary = generate_ai_summary(result)  # provider chosen by yoraito_model_diff.llm
-        print("AI Summary:")
-        print(summary)
         print()
+        print("AI Summary:")
+        print(generate_ai_summary(report))  # provider chosen by yoraito_model_diff.llm
 
-    from yoraito_model_diff.report import write_report
-
-    if args.format == "console":
-        write_report(result, None, "console")
-    else:
-        if not args.out:
-            print(f"Error: --out is required for {args.format} format")
-            sys.exit(1)
-        write_report(result, args.out, args.format)
+    if args.format != "console":
+        write_report(report, args.out, args.format)
         print(f"Report written to {args.out}")
-
 
 
 if __name__ == "__main__":

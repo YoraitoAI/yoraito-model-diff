@@ -54,9 +54,9 @@ async def test_compare(sample_files):
     result = await mcp.call_tool("modeldiff_compare", {"file_a": path_a, "file_b": path_b})
     text = result.content[0].text
     data = json.loads(text)
-    assert data["summary"]["total_changes"] == 4
+    assert data["summary"]["total_changes"] == 3
     assert data["summary"]["cells_changed"] == 2
-    assert data["summary"]["cells_added"] == 2
+    assert data["summary"]["cells_added"] == 0
 
 
 @pytest.mark.asyncio
@@ -64,7 +64,7 @@ async def test_summary(sample_files):
     path_a, path_b = sample_files
     result = await mcp.call_tool("modeldiff_summary", {"file_a": path_a, "file_b": path_b})
     text = result.content[0].text
-    assert "Total changes: 4" in text
+    assert "Total changes: 3" in text
     assert "Cells changed: 2" in text
 
 
@@ -73,7 +73,7 @@ async def test_summary_with_ai(sample_files):
     path_a, path_b = sample_files
     result = await mcp.call_tool("modeldiff_summary", {"file_a": path_a, "file_b": path_b, "ai": False})
     text = result.content[0].text
-    assert "Total changes: 4" in text
+    assert "Total changes: 3" in text
 
 
 @pytest.mark.asyncio

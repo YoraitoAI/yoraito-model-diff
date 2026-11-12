@@ -236,3 +236,188 @@ def summarize_formula_change(change: FormulaChange) -> str:
         parts.append("Formula modified (same functions/refs)")
 
     return "; ".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Relative (R1C1) form: lets two formulas be compared independent of where they sit
+# ---------------------------------------------------------------------------
+#
+# ``to_r1c1("=B6*1.01", row=7, col=3)`` -> "=R[-1]C[-1]*1.01". A formula that merely moved (or was copied
+# to another row) has the same relative form. When a ``mapper`` is given, every referenced cell is first
+# mapped through the row/column alignment into the *other* file's coordinates, so a SUM range that Excel
+# stretched because a row was inserted inside it compares equal too.
+#
+# Two implementations that must agree (a hypothesis test checks it, and checks both against openpyxl's
+# Translator): a regex fast path (about 4 microseconds per formula) for ordinary formulas, and a
+# Tokenizer path for anything with quotes, external links or whole-row/column references.
+
+_REF_BODY = (
+    r"(?P<sheet>[A-Za-z_][A-Za-z0-9_.]*!)?"
+    r"(?P<c1d>\$?)(?P<c1>[A-Za-z]{1,3})(?P<r1d>\$?)(?P<r1>\d{1,7})"
+    r"(?::(?P<c2d>\$?)(?P<c2>[A-Za-z]{1,3})(?P<r2d>\$?)(?P<r2>\d{1,7}))?"
+)
+_FAST_REF = re.compile(r"(?<![A-Za-z0-9_.])" + _REF_BODY + r"(?![A-Za-z0-9_(!])")
+_NEEDS_TOKENIZER = re.compile(
+    r"""['"\[]"""
+    r"""|(?<![A-Za-z0-9_.])\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![A-Za-z0-9_(!])"""
+    r"""|(?<![A-Za-z0-9_.:])\$?\d+:\$?\d+(?![A-Za-z0-9_(!.])"""
+)
+_WS = re.compile(r"\s+")
+_ENDPOINT = re.compile(r"^(\$?)([A-Za-z]{1,3})?(\$?)(\d{1,7})?$")
+
+
+_COL_NUMBERS: dict[str, int] = {}
+
+
+def _col_number(letters: str) -> int:
+    n = _COL_NUMBERS.get(letters)
+    if n is None:
+        n = 0
+        for ch in letters.upper():
+            n = n * 26 + (ord(ch) - 64)
+        _COL_NUMBERS[letters] = n
+    return n
+
+
+def _rel(delta: int, letter: str) -> str:
+    return f"{letter}[{delta}]" if delta else letter
+
+
+def _axis(number: int, absolute: bool, here: int, letter: str) -> str:
+    return f"{letter}{number}" if absolute else _rel(number - here, letter)
+
+
+def _cell_r1c1(c_abs: str, c: str, r_abs: str, r: str, row: int, col: int, mapper, sheet) -> str:
+    r_i, c_i = int(r), _col_number(c)
+    if mapper is not None:
+        r_i, c_i = mapper.map_cell(sheet, r_i, c_i)
+    return _axis(r_i, bool(r_abs), row, "R") + _axis(c_i, bool(c_abs), col, "C")
+
+
+def _quote_sheet(name: str) -> str:
+    return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", name) else "'" + name.replace("'", "''") + "'"
+
+
+def _split_sheet_prefix(operand: str) -> tuple[str | None, str]:
+    """'Sheet!A1' / "'My Sheet'!A1:B2" -> (sheet name or None, address part)."""
+    if operand.startswith("'"):
+        i = 1
+        while i < len(operand):
+            if operand[i] == "'":
+                if i + 1 < len(operand) and operand[i + 1] == "'":
+                    i += 2
+                    continue
+                break
+            i += 1
+        if i + 1 < len(operand) and operand[i + 1] == "!":
+            return operand[1:i].replace("''", "'"), operand[i + 2:]
+        return None, operand
+    if "!" in operand:
+        sheet, rest = operand.split("!", 1)
+        return sheet, rest
+    return None, operand
+
+
+def _convert_operand(operand: str, row: int, col: int, mapper, current_sheet: str | None) -> str:
+    """One reference operand (A1, A1:B2, A:A, 2:3, Sheet!A1, a name) in relative form."""
+    sheet_a, address = _split_sheet_prefix(operand)
+    lookup_sheet = sheet_a if sheet_a is not None else current_sheet
+    ends = address.split(":")
+    if len(ends) > 2:
+        return operand.upper()
+    parsed = []
+    for end in ends:
+        end = end.split("!")[-1]  # tolerate Sheet1!A1:Sheet1!B2
+        m = _ENDPOINT.match(end)
+        if not m or not (m.group(2) or m.group(4)):
+            return operand.upper()  # a defined name: nothing to convert
+        parsed.append(m.groups())
+    pieces = []
+    for c_abs, c, r_abs, r in parsed:
+        if c and r:
+            pieces.append(_cell_r1c1(c_abs, c, r_abs, r, row, col, mapper, lookup_sheet))
+        elif c:  # whole column  (A:A)
+            c_i = _col_number(c)
+            if mapper is not None:
+                c_i = mapper.map_cell(lookup_sheet, 1, c_i)[1]
+            pieces.append(_axis(c_i, bool(c_abs), col, "C"))
+        else:  # whole row  (2:3)
+            r_i = int(r)
+            if mapper is not None:
+                r_i = mapper.map_cell(lookup_sheet, r_i, 1)[0]
+            pieces.append(_axis(r_i, bool(c_abs or r_abs), row, "R"))  # '$2' is read as c_abs by the pattern
+    body = ":".join(pieces)
+    if sheet_a is None:
+        return body
+    shown = mapper.map_sheet(sheet_a) if mapper is not None else sheet_a
+    return _quote_sheet(shown).upper() + "!" + body
+
+
+def _r1c1_fast(formula: str, row: int, col: int, mapper, current_sheet: str | None) -> str:
+    text = _WS.sub("", formula) if _WS.search(formula) else formula
+
+    def sub(m: re.Match) -> str:
+        sheet_a, c1d, c1, r1d, r1, c2d, c2, r2d, r2 = m.groups()
+        lookup = current_sheet
+        out = ""
+        if sheet_a:
+            sheet_a = sheet_a[:-1]
+            lookup = sheet_a
+            shown = mapper.map_sheet(sheet_a) if mapper is not None else sheet_a
+            out = _quote_sheet(shown) + "!"
+        r_i, c_i = int(r1), _col_number(c1)
+        if mapper is not None:
+            r_i, c_i = mapper.map_cell(lookup, r_i, c_i)
+        out += (f"R{r_i}" if r1d else _rel(r_i - row, "R")) + (f"C{c_i}" if c1d else _rel(c_i - col, "C"))
+        if c2:
+            r_i, c_i = int(r2), _col_number(c2)
+            if mapper is not None:
+                r_i, c_i = mapper.map_cell(lookup, r_i, c_i)
+            out += ":" + ((f"R{r_i}" if r2d else _rel(r_i - row, "R"))
+                          + (f"C{c_i}" if c2d else _rel(c_i - col, "C")))
+        return out
+    return _FAST_REF.sub(sub, text).upper()
+
+
+def _r1c1_tokenized(formula: str, row: int, col: int, mapper, current_sheet: str | None) -> str:
+    try:
+        tokens = Tokenizer(formula).items
+    except TokenizerError:
+        return _WS.sub("", formula).upper()
+    out = []
+    for tok in tokens:
+        if tok.type == "WHITE-SPACE":
+            continue
+        if tok.type == "OPERAND" and tok.subtype == "RANGE":
+            out.append(_convert_operand(tok.value, row, col, mapper, current_sheet))
+        elif tok.type == "OPERAND" and tok.subtype == "TEXT":
+            out.append(tok.value)  # string literals are compared exactly
+        else:
+            out.append(tok.value.upper())
+    return "=" + "".join(out)
+
+
+def to_r1c1(formula: str | None, row: int, col: int, mapper=None, sheet: str | None = None) -> str:
+    """Relative-form text of a formula at (row, col); see the section comment above."""
+    if not formula or not formula.startswith("="):
+        return formula or ""
+    if "'" in formula or '"' in formula or "[" in formula or (":" in formula and _NEEDS_TOKENIZER.search(formula)):
+        return _r1c1_tokenized(formula, row, col, mapper, sheet)
+    return _r1c1_fast(formula, row, col, mapper, sheet)
+
+
+def formulas_equivalent(formula_a: str | None, row_a: int, col_a: int, sheet_a: str | None,
+                        formula_b: str | None, row_b: int, col_b: int, mapper=None) -> bool:
+    """True if formula A (at its place in file A) means the same as formula B (at its place in file B).
+
+    A's references are mapped through the alignment into B's coordinates and both are compared in relative
+    form, so a formula that only moved, or that Excel adjusted for an inserted row/column, is not a change.
+    """
+    if formula_a is None or formula_b is None:
+        return formula_a == formula_b
+    if mapper is None:
+        # no alignment: a pure move/copy is the same relative formula at each cell's own place
+        return formula_a == formula_b or to_r1c1(formula_a, row_a, col_a) == to_r1c1(formula_b, row_b, col_b)
+    # With an alignment, A's references are first mapped into B's coordinates, then everything is
+    # expressed relative to where the cell now sits in B.
+    return to_r1c1(formula_a, row_b, col_b, mapper, sheet_a) == to_r1c1(formula_b, row_b, col_b)

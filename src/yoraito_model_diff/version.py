@@ -66,6 +66,8 @@ class VersionHistory:
                 PRIMARY KEY (version_id, sheet_name, cell_ref)
             )
         """)
+        # Saved (calculated) values of formula cells; added after the first release of this table.
+        self._conn.execute("ALTER TABLE version_data ADD COLUMN IF NOT EXISTS cached_value VARCHAR")
         self._conn.execute("""
             CREATE TABLE IF NOT EXISTS branches (
                 branch_name VARCHAR PRIMARY KEY,
@@ -113,7 +115,8 @@ class VersionHistory:
         )
 
         cell_rows = [
-            [version.version_id, sheet_name, ref, _serialize_value(cell.value), cell.formula, cell.number_format]
+            [version.version_id, sheet_name, ref, _serialize_value(cell.value), cell.formula, cell.number_format,
+             _serialize_value(cell.cached_value)]
             for sheet_name, sheet in model.sheets.items()
             for ref, cell in sheet.cells.items()
         ]
@@ -129,8 +132,8 @@ class VersionHistory:
                   json.dumps(version.metadata)])
             if cell_rows:
                 self._conn.executemany("""
-                    INSERT INTO version_data (version_id, sheet_name, cell_ref, value, formula, number_format)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO version_data (version_id, sheet_name, cell_ref, value, formula, number_format, cached_value)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, cell_rows)
             self._conn.execute("""
                 INSERT INTO branches (branch_name, head_version, created_at)
@@ -246,14 +249,14 @@ class VersionHistory:
 
         # Copy cell data from old version
         rows = self._conn.execute(
-            "SELECT sheet_name, cell_ref, value, formula, number_format FROM version_data WHERE version_id = ?",
+            "SELECT sheet_name, cell_ref, value, formula, number_format, cached_value FROM version_data WHERE version_id = ?",
             [version_id]
         ).fetchall()
-        for sheet_name, cell_ref, value, formula, number_format in rows:
+        for sheet_name, cell_ref, value, formula, number_format, cached_value in rows:
             self._conn.execute("""
-                INSERT INTO version_data (version_id, sheet_name, cell_ref, value, formula, number_format)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, [version_id_new, sheet_name, cell_ref, value, formula, number_format])
+                INSERT INTO version_data (version_id, sheet_name, cell_ref, value, formula, number_format, cached_value)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, [version_id_new, sheet_name, cell_ref, value, formula, number_format, cached_value])
 
         # Update branch head
         self._conn.execute("""
@@ -274,23 +277,32 @@ class VersionHistory:
 
         # Load cell data
         rows = self._conn.execute(
-            "SELECT sheet_name, cell_ref, value, formula, number_format FROM version_data WHERE version_id = ?",
+            "SELECT sheet_name, cell_ref, value, formula, number_format, cached_value FROM version_data WHERE version_id = ?",
             [version_id]
         ).fetchall()
 
         sheets: dict[str, Sheet] = {}
-        for sheet_name, cell_ref, value, formula, number_format in rows:
+        for sheet_name, cell_ref, value, formula, number_format, cached_value in rows:
             if sheet_name not in sheets:
                 sheets[sheet_name] = Sheet(name=sheet_name)
-            sheets[sheet_name].cells[cell_ref] = Cell(
+            sheet = sheets[sheet_name]
+            cached = _deserialize_value(cached_value)
+            sheet.cells[cell_ref] = Cell(
                 sheet=sheet_name,
                 ref=cell_ref,
                 value=_deserialize_value(value),
                 formula=formula,
                 number_format=number_format,
+                cached_value=cached,
             )
+            if formula:
+                sheet.formula_cells += 1
+                if cached is not None:
+                    sheet.formulas_with_values += 1
 
         model.sheets = sheets
+        model.formula_cells = sum(s.formula_cells for s in sheets.values())
+        model.formula_cells_with_values = sum(s.formulas_with_values for s in sheets.values())
         return model
 
     def close(self):
@@ -365,3 +377,18 @@ def diff_versions(file_path: str, version_a: str, version_b: str,
     result = vh.diff_versions(version_a, version_b)
     vh.close()
     return result
+
+
+def compare_versions(file_path: str, version_a: str, version_b: str, db_path: str | None = None):
+    """Compare two saved versions and return the single result object (schema.DiffReport)."""
+    from yoraito_model_diff.result import compare_models
+    if db_path is None:
+        db_path = default_db_path(file_path)
+    vh = VersionHistory(file_path=file_path, db_path=db_path)
+    try:
+        info_a, info_b = vh.get_version(version_a), vh.get_version(version_b)
+        model_a, model_b = vh._load_version_as_model(version_a), vh._load_version_as_model(version_b)
+    finally:
+        vh.close()
+    label = lambda v, vid: f"{Path(v.file_path).name} @ {vid}" if v else vid  # noqa: E731
+    return compare_models(model_a, model_b, name_a=label(info_a, version_a), name_b=label(info_b, version_b))

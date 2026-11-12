@@ -307,3 +307,12 @@ def analyze_impact_from_diff(model_b: Model, diff_result) -> list[ImpactResult]:
             changed_cells.append((change.sheet, change.cell_ref, change.change_type))
 
     return analyze_impact(model_b, changed_cells)
+
+
+def impact_for_cell(model: Model, sheet: str, cell: str):
+    """Impact of one cell, as the schema object used by every surface."""
+    from yoraito_model_diff.schema import Impact
+    r = analyze_impact(model, [(sheet, cell, "changed")])[0]
+    return Impact(sheet=r.sheet, cell=r.cell_ref, direct_dependents=r.direct_dependents,
+                  all_dependents=r.all_dependents, impact_count=r.impact_count,
+                  is_high_impact=r.is_high_impact, impact_chain=r.impact_chain)
