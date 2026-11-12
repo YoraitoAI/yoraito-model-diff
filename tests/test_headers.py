@@ -246,3 +246,72 @@ def test_sparse_sheets_with_gaps_parse_and_detect(tmp_path):
     sheet = parse_file(path).sheets["M"]
     assert sheet_header(sheet).row == 1
     assert sorted(sheet_header(sheet).labels.values()) == ["account", "amount"]
+
+
+# ----------------------------------------------------------------------------- unicode and symmetry
+
+@pytest.mark.parametrize("text", ["収益", "राजस्व", "Café", "Umsatz €", "Доход"])
+def test_non_ascii_labels_are_kept_not_erased(text):
+    # An ASCII-only normaliser turned these into nothing (or "caf"), losing label matching.
+    key = normalize_label(text)
+    assert key and key != "caf"
+
+
+def test_non_ascii_labels_that_differ_stay_different_and_equal_ones_match():
+    assert normalize_label("Café") != normalize_label("Caf")
+    assert normalize_label("収益") != normalize_label("費用")
+    assert normalize_label("Café ") == normalize_label("CAFÉ")
+    assert normalize_label("Ｒｅｖｅｎｕｅ") == normalize_label("revenue")  # full-width letters
+
+
+def test_row_label_in_another_script_survives_an_insert_and_an_edit(tmp_path):
+    report = _compare(
+        tmp_path,
+        [["項目", "金額"], ["収益", 50], ["費用", 10]],
+        [["項目", "金額"], ["新規", 90], ["収益", 55], ["費用", 10]],
+    )
+    assert [(s.kind, s.index) for s in report.structure] == [("row_inserted", "2")]
+    assert sorted(c.cell for c in report.changes) == ["B3"]
+
+
+def test_headers_label_columns_only_when_both_versions_have_one(tmp_path):
+    # B has the same table but nothing marks its first row as a header (a lone data-looking row).
+    a = grid_xlsx(tmp_path / "a.xlsx", [["Account", "Amount"], ["Rent", 1], ["Fuel", 2]])
+    b = grid_xlsx(tmp_path / "b.xlsx", [["Rent", 1], ["Fuel", 2]])
+    report = compare_paths(a, b)
+    # The header row is simply deleted: no column is invented, renamed or shifted.
+    assert [(s.kind, s.index) for s in report.structure] == [("row_deleted", "1")]
+    assert report.changes == []
+
+
+# ----------------------------------------------------------------------------- recall and robustness
+
+def test_generic_headers_over_numeric_data_are_found_without_special_words():
+    # "Region"/"Segment" are in no vocabulary and nothing is bold: the numbers underneath mark the header.
+    grid = [["Region", "Segment", "Pipeline"], ["EMEA", "Large", 120], ["APAC", "Small", 80]]
+    assert header_row(grid) == 1
+
+
+def test_text_over_text_is_still_not_trusted():
+    assert header_row([["Widget", "Gadget", "Gizmo"], ["red", "green", "blue"]]) is None
+
+
+def test_junk_values_never_crash_detection():
+    import math
+    junk = [None, "", " ", "x" * 5000, "#N/A", float("nan"), float("inf"), True, 10**40, b"raw", "\x00",
+            "‮", datetime(2025, 1, 1), 1 + 2j, ("t",), "Account", 2024]
+    for i in range(len(junk)):
+        grid = [junk[i:] + junk[:i], junk[:i] + junk[i:], ["Total", 1, 2, 3]]
+        detect_header(sheet_of(grid))  # must not raise
+        normalize_label(junk[i])       # must not raise
+    assert math.isnan(float("nan"))
+
+
+def test_detection_is_fast_on_a_large_sheet():
+    import time
+    grid = [[f"Col {c}" for c in range(20)]] + [[r * c for c in range(20)] for r in range(1, 5000)]
+    sheet = sheet_of(grid)
+    start = time.perf_counter()
+    info = detect_header(sheet)
+    assert info is not None and info.row == 1
+    assert time.perf_counter() - start < 3.0  # was 0.27 s for 400k cells; generous for slow CI runners

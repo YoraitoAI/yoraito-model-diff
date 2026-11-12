@@ -26,7 +26,7 @@ from difflib import SequenceMatcher
 from typing import Any, Callable, Iterable
 
 from yoraito_model_diff.formula import to_r1c1
-from yoraito_model_diff.headers import normalize_label, sheet_header
+from yoraito_model_diff.headers import HeaderInfo, normalize_label, sheet_header
 from yoraito_model_diff.parser import Cell, Sheet
 
 
@@ -291,7 +291,8 @@ def _row_items(sheet: Sheet, sigs: dict[str, tuple]) -> list[tuple[int, tuple, A
     return items
 
 
-def _col_items(sheet: Sheet, line_id: Callable[[int], int | None], sigs: dict[str, tuple]) -> list[tuple[int, tuple, Any]]:
+def _col_items(sheet: Sheet, line_id: Callable[[int], int | None], sigs: dict[str, tuple],
+               header: HeaderInfo | None = None) -> list[tuple[int, tuple, Any]]:
     """Column signatures over the *matched* rows only; ``line_id`` maps a row to a shared row id."""
     by_col: dict[int, list[tuple[int, int, Cell]]] = defaultdict(list)
     for cell in sheet.cells.values():
@@ -299,7 +300,6 @@ def _col_items(sheet: Sheet, line_id: Callable[[int], int | None], sigs: dict[st
         rid = line_id(r)
         if rid is not None:
             by_col[c].append((rid, r, cell))
-    header = sheet_header(sheet)
     items = []
     for c in sorted(by_col):
         cells = sorted(by_col[c], key=lambda x: x[0])
@@ -328,7 +328,12 @@ def align_sheets(sheet_a: Sheet, sheet_b: Sheet) -> SheetAlignment:
     rows = align_axis(_row_items(sheet_a, sigs_a), _row_items(sheet_b, sigs_b))
     a_rows = lambda r: r if rows.to_b(r) is not None else None          # noqa: E731
     b_rows = lambda r: rows.b_to_a.get(r) if not rows.identity else r   # noqa: E731
-    cols = align_axis(_col_items(sheet_a, a_rows, sigs_a), _col_items(sheet_b, b_rows, sigs_b))
+    # Columns are named by their header only if BOTH versions have a detected header; otherwise each side
+    # would get its labels from a different source and the labels would not be comparable.
+    head_a, head_b = sheet_header(sheet_a), sheet_header(sheet_b)
+    both = head_a is not None and head_b is not None
+    cols = align_axis(_col_items(sheet_a, a_rows, sigs_a, head_a if both else None),
+                      _col_items(sheet_b, b_rows, sigs_b, head_b if both else None))
     return SheetAlignment(rows=rows, cols=cols, sig_a=sigs_a, sig_b=sigs_b)
 
 

@@ -23,8 +23,10 @@ back to its previous behaviour: a wrong header is worse than none.
 """
 from __future__ import annotations
 
+import functools
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
@@ -80,9 +82,15 @@ PREAMBLE_TOKENS: frozenset[str] = frozenset({
 
 
 def normalize_token(value: Any) -> str:
-    """Lower-case, punctuation to spaces, single spaces."""
-    text = re.sub(r"[^a-z0-9 ]+", " ", str(value).strip().lower())
-    return re.sub(r"\s+", " ", text).strip()
+    """Case-folded text with punctuation and symbols turned into single spaces.
+
+    Unicode-aware: letters, combining marks and digits of any script are kept (the source detector kept only
+    ``a-z0-9``, which erased Japanese or Hindi labels and turned "Café" into "caf"). NFKC folds full-width
+    forms and ligatures ("Ｒｅｖｅｎｕｅ" == "revenue").
+    """
+    text = unicodedata.normalize("NFKC", str(value)).casefold()
+    text = "".join(ch if unicodedata.category(ch)[0] in "LMN" else " " for ch in text)
+    return " ".join(text.split())
 
 
 def normalize_label(value: Any) -> str | None:
@@ -111,6 +119,27 @@ _DATE_FORMATS = (
 )
 
 
+@functools.lru_cache(maxsize=8192)
+def _classify_text(text: str) -> str:
+    text = text.strip()
+    if not text or text.lower() in ("nan", "none", "null"):
+        return "empty"
+    try:
+        float(text.replace(",", "").replace("$", "").replace("%", ""))
+        return "numeric"
+    except ValueError:
+        pass
+    # Only short strings containing a digit can be dates: skips 11 failing strptime calls per ordinary label.
+    if len(text) <= 32 and any(ch.isdigit() for ch in text):
+        for fmt in _DATE_FORMATS:
+            try:
+                datetime.strptime(text, fmt)
+                return "datetime"
+            except ValueError:
+                continue
+    return "string"
+
+
 def _classify(value: Any) -> str:
     """'empty' | 'string' | 'numeric' | 'datetime' | 'bool'."""
     if value is None:
@@ -121,21 +150,7 @@ def _classify(value: Any) -> str:
         return "empty" if isinstance(value, float) and math.isnan(value) else "numeric"
     if isinstance(value, (datetime, date)):
         return "datetime"
-    text = str(value).strip()
-    if not text or text.lower() in ("nan", "none", "null"):
-        return "empty"
-    try:
-        float(text.replace(",", "").replace("$", "").replace("%", ""))
-        return "numeric"
-    except ValueError:
-        pass
-    for fmt in _DATE_FORMATS:
-        try:
-            datetime.strptime(text, fmt)
-            return "datetime"
-        except ValueError:
-            continue
-    return "string"
+    return _classify_text(value if isinstance(value, str) else str(value))
 
 
 def _as_year(value: Any) -> int | None:
@@ -288,6 +303,12 @@ def _collect_rows(sheet: "Sheet") -> dict[int, dict[int, Any]]:
     return rows
 
 
+def _data_below(rows: dict[int, dict[int, Any]], row: int, lookahead: int = 3) -> bool:
+    """A text row directly over numbers or dates is a header, whatever words it uses (type contrast)."""
+    following = [r for r in sorted(rows) if r > row][:lookahead]
+    return any(_classify(v) in ("numeric", "datetime") for r in following for v in rows[r].values())
+
+
 def detect_header(sheet: "Sheet") -> HeaderInfo | None:
     """The header row of a sheet's main table, or ``None`` when there is no confident answer."""
     rows = _collect_rows(sheet)
@@ -303,8 +324,10 @@ def detect_header(sheet: "Sheet") -> HeaderInfo | None:
         bold, fill = style.get(r, (False, False))
         # In a model a header is text (periods aside): a row with a number in it is data. And a row of
         # unrelated words with nothing to mark it as a header (no known header word, no period run, not
-        # bold, not filled) is not trusted either.
-        if not analysis.all_text or not (analysis.vocab_hits or analysis.periods or bold or fill):
+        # bold, not filled, and no numbers or dates directly under it) is not trusted either.
+        if not analysis.all_text:
+            continue
+        if not (analysis.vocab_hits or analysis.periods or bold or fill or _data_below(rows, r)):
             continue
         scored.append((analysis.score + (2.0 if bold else 0.0) + (2.0 if fill else 0.0), r))
     if not scored:

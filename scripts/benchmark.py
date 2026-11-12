@@ -6,7 +6,7 @@ exactly the 10 edits plus one row_inserted event - any more is a false positive.
 
 Builds two synthetic workbooks (a formula chain plus a few edits and one inserted row), runs the
 full pipeline (parse, align, diff) and prints wall-clock seconds per stage. Exits 1 if over budget.
-"""
+
     python scripts/benchmark.py [--rows N] [--cols N]
 """
 
