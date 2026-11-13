@@ -251,3 +251,22 @@ def test_named_ranges_diff(tmp_path):
     model_b = parse_file(path_b)
     result = diff_models(model_a, model_b)
     assert "NewRange" in result.named_ranges_added
+
+
+def test_formula_with_a_stray_leading_equals_is_shown_with_one(tmp_path):
+    # The file stores <f>=B1+B2</f> (Excel itself stores it without the "="); it read back as "==B1+B2"
+    import zipfile
+    import openpyxl
+    from yoraito_model_diff.parser import parse_file
+    path = tmp_path / "m.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active["A1"], wb.active["A2"], wb.active["A3"] = 1, 2, "=A1+A2"
+    wb.save(path)
+    fixed = tmp_path / "m2.xlsx"
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(fixed, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                data = data.replace(b"<f>A1+A2</f>", b"<f>=A1+A2</f>")
+            zout.writestr(item, data)
+    assert parse_file(fixed).sheets["Sheet"].cells["A3"].formula == "=A1+A2"

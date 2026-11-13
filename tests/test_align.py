@@ -208,3 +208,47 @@ def test_blank_row_deleted_next_to_a_content_row_is_one_event(tmp_path):
     report = compare_paths(a, b)
     assert [(s.kind, s.index, s.count) for s in report.structure] == [("row_deleted", "2", 2)]
     assert report.changes == []
+
+
+# --------------------------------------------------------------- identical sheet with cross-sheet formulas
+# Found with real files: a sheet that is identical in both versions skips alignment, and its formulas that
+# point at ANOTHER sheet were all reported as "formula changed" with the same text on both sides.
+
+def _two_sheet_book(path: Path, calc_rows: dict, summary_formula: str) -> Path:
+    wb = openpyxl.Workbook()
+    del wb["Sheet"]
+    calc = wb.create_sheet("Calc")
+    for r, (label, value) in calc_rows.items():
+        calc[f"A{r}"], calc[f"B{r}"] = label, value
+    summ = wb.create_sheet("Summary")
+    summ["A1"], summ["B1"] = "Revenue", summary_formula
+    summ["A2"], summ["B2"] = "Margin", "=Calc!B4/Calc!B3*100"
+    wb.save(path)
+    return path
+
+
+def test_identical_sheet_with_cross_sheet_formulas_is_not_changed(tmp_path):
+    rows = {3: ("Revenue", 100), 4: ("Profit", 20), 5: ("Cost", 80)}
+    rows_b = {3: ("Revenue", 100), 4: ("Profit", 20), 5: ("Cost", 80), 6: ("Tax", 5)}   # Calc edited, below the refs
+    a = _two_sheet_book(tmp_path / "a.xlsx", rows, "=Calc!B3")
+    b = _two_sheet_book(tmp_path / "b.xlsx", rows_b, "=Calc!B3")
+    result = diff_models(parse_file(a), parse_file(b))
+    assert not [c for c in result.cell_changes if c.sheet == "Summary"]
+
+
+def test_cross_sheet_formula_is_still_flagged_when_the_target_row_moved(tmp_path):
+    # Summary is textually identical, but a row was inserted ABOVE the cell it points at: that is a real change
+    rows = {3: ("Revenue", 100), 4: ("Profit", 20)}
+    rows_b = {3: ("New line", 7), 4: ("Revenue", 100), 5: ("Profit", 20)}
+    a = _two_sheet_book(tmp_path / "a.xlsx", rows, "=Calc!B3")
+    b = _two_sheet_book(tmp_path / "b.xlsx", rows_b, "=Calc!B3")
+    result = diff_models(parse_file(a), parse_file(b))
+    assert [c for c in result.cell_changes if c.sheet == "Summary" and c.cell_ref == "B1"]
+
+
+def test_empty_string_cell_is_the_same_as_a_missing_cell(tmp_path):
+    # Real files from some exporters hold "" in blank cells; Excel shows them as blank, so "" vs nothing is no change
+    a = make_xlsx(tmp_path / "a.xlsx", {"A1": "Revenue", "B1": 100, "A2": "", "B2": "", "A3": "Cost", "B3": 40})
+    b = make_xlsx(tmp_path / "b.xlsx", {"A1": "Revenue", "B1": 100, "A3": "Cost", "B3": 40})
+    result = diff_models(parse_file(a), parse_file(b))
+    assert result.cell_changes == [] and result.structure == []

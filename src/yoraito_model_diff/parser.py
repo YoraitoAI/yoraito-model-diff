@@ -131,7 +131,8 @@ def _col_letter(index: int) -> str:
 def _formula_text(value: Any) -> str:
     """Formula text with a leading '=' (openpyxl returns objects for array / data-table formulas)."""
     text = value if isinstance(value, str) else (getattr(value, "text", None) or str(value))
-    return text if text.startswith("=") else "=" + text
+    # Some generators write the "=" inside the formula element, which then reads back as "==B1+B2": show one.
+    return "=" + text.lstrip("=")
 
 
 def _read_names(wb, model: Model) -> None:
@@ -174,7 +175,9 @@ def _read_sheet(ws, model: Model, counter: CellCounter, deadline: Deadline) -> S
             row_no = getattr(cell, "row", None)  # read-only mode yields row-less EmptyCell placeholders
             if row_no is not None and row_no <= MAX_SCAN_ROWS:
                 _note_row_style(sheet, cell)
-            if value is None:
+            if value is None or (value == "" and cell.data_type != "f"):
+                # An empty-string constant shows as a blank cell, exactly like a missing cell. Some exporters
+                # write "" into every blank cell; without this, "" vs nothing is reported as a change.
                 continue
             counter.add()
             if counter.count % CHECK_EVERY_CELLS == 0:
