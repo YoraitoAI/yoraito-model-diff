@@ -115,6 +115,44 @@ class ReviewStore:
                            [review_id, target, choice, comment, reviewer, datetime.now().isoformat()])
         self._refresh_status(review_id)
 
+    def decide_remaining(self, review_id: str, choice: str = "approved", comment: str = "",
+                         reviewer: str = "user") -> int:
+        """Give every item that has no decision yet the same decision; returns how many items that was.
+
+        Items that already have a decision (a Query or a Reject, say) are left exactly as they are. The
+        decision is written on the whole group when none of its cells was decided individually, otherwise on
+        the cells still missing one. Each decision carries the comment, so the signed report shows which
+        items were accepted in bulk.
+        """
+        if choice not in CHOICES:
+            raise ReviewError(f"Unknown decision '{choice}'. Use one of: {', '.join(CHOICES)}.")
+        row = self._conn.execute("SELECT status FROM reviews WHERE review_id = ?", [review_id]).fetchone()
+        if row is None:
+            raise ReviewError(f"Unknown review: {review_id}")
+        if row[0] == "signed_off":
+            raise ReviewError(f"Review {review_id} is signed off and can no longer be changed.")
+        report, _ = self._load(review_id)
+        missing = set(self._undecided(review_id))
+        in_group: set[str] = set()
+        targets: list[str] = []
+        for g in report.groups:
+            in_group.update(g.change_ids)
+            if not g.change_ids:
+                if g.id in missing:
+                    targets.append(g.id)
+                continue
+            left = [cid for cid in g.change_ids if cid in missing]
+            if not left:
+                continue
+            targets.extend([g.id] if len(left) == len(g.change_ids) else left)
+        targets.extend(sorted(cid for cid in missing if cid not in in_group and cid.startswith("c")))
+        when = datetime.now().isoformat()
+        for target in targets:
+            self._conn.execute("INSERT OR REPLACE INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
+                               [review_id, target, choice, comment, reviewer, when])
+        self._refresh_status(review_id)
+        return len(targets)
+
     def _refresh_status(self, review_id: str) -> None:
         row = self._conn.execute("SELECT status FROM reviews WHERE review_id = ?", [review_id]).fetchone()
         if row and row[0] == "signed_off":

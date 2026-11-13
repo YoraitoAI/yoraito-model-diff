@@ -199,7 +199,7 @@ def _contents_differ(cell_a: Cell, cell_b: Cell, name_a: str, mapper: WorkbookMa
     va, vb = cell_a.value, cell_b.value
     if type(va) is type(vb) and va == vb:
         return False  # fast path: same type, same value (numeric 1 == 1.0 needs the key below)
-    return _value_key(va) != _value_key(vb)
+    return not _saved_values_equal(va, vb)  # numbers: floating-point noise is not an edit (same rule as saved results)
 
 
 def _diff_sheet(result: DiffResult, label: str, name_a: str, sheet_a: Sheet, sheet_b: Sheet,

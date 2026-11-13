@@ -114,6 +114,8 @@ h2 { font-size: 15px; margin: 24px 0 8px; }
 .primary-btn:hover { background: var(--blue-dark); }
 .primary-btn:disabled { background: #93b4f8; cursor: not-allowed; }
 .primary-btn.small { padding: 6px 12px; font-size: 12px; }
+.secondary-btn.small { padding: 6px 12px; font-size: 12px; font-weight: 600; margin-right: 8px; }
+.secondary-btn:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
 .secondary-btn {
   border: 1px solid var(--border);
   background: #fff;

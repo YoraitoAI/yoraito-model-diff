@@ -327,6 +327,24 @@ def api_review_decide(review_id: str, body: DecisionBody):
         store.close()
 
 
+class DecideRemainingBody(BaseModel):
+    choice: Literal["approved", "rejected", "needs_info", "skipped"] = "approved"
+    comment: str = "Accepted in bulk (all remaining items)"
+    reviewer: str = "user"
+
+
+@app.post("/api/review/{review_id}/decide-remaining")
+def api_review_decide_remaining(review_id: str, body: DecideRemainingBody):
+    """One decision for every item that has none yet; items already decided are not touched."""
+    store = _review_store()
+    try:
+        count = store.decide_remaining(review_id, body.choice, body.comment, body.reviewer)
+        report, status = store.get_review(review_id)
+        return JSONResponse(content={"decided": count, "status": status, "report": report.model_dump(mode="json")})
+    finally:
+        store.close()
+
+
 @app.post("/api/review/{review_id}/sign")
 def api_review_sign(review_id: str, body: SignBody):
     store = _review_store()

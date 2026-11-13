@@ -84,6 +84,39 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
     }
   };
 
+  const remaining = groups.length - decidedCount;
+  const signed = status === "signed_off" || report?.review?.status === "signed_off";
+
+  /** One click for the items nobody has decided yet. Items already marked Query or Reject are left alone. */
+  const acceptRemaining = async () => {
+    if (!report || busy || remaining === 0) return;
+    const ok = window.confirm(
+      `Accept the ${plural(remaining, "item")} you have not decided yet?
+
+` +
+        "Items you already marked Query or Reject keep their decision. " +
+        "In the signed report each of these is recorded as \"Accepted in bulk\".",
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await api<{ decided: number; status: string; report: DiffReport }>(
+        `/api/review/${reviewId}/decide-remaining`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ choice: "approved", reviewer: "user" }),
+        },
+      );
+      setReport(r.report);
+      setStatus(r.status);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (error) return <div className="error-bar">{error}</div>;
   if (!report) return <div className="loading">Loading…</div>;
 
@@ -111,6 +144,14 @@ export default function ReviewView({ reviewId, onSignoff, onBack }: Props) {
         <span className="reviewed-count">
           Reviewed {decidedCount} of {groups.length} items
         </span>
+        <button
+          className="secondary-btn small"
+          onClick={acceptRemaining}
+          disabled={busy || signed || remaining === 0}
+          title="Accept every item you have not decided yet. Items already marked Query or Reject are kept."
+        >
+          Accept all remaining{remaining > 0 ? ` (${remaining})` : ""}
+        </button>
         <button className="primary-btn small" onClick={onSignoff} disabled={decidedCount < groups.length}>
           Go to sign-off
         </button>

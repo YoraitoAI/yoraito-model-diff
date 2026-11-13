@@ -95,3 +95,61 @@ def test_a_decision_on_each_member_cell_still_covers_a_row_group(tmp_path):
         store.decide(rid, c.id, "approved")
     store.sign_off(rid)                              # no event/sheet groups here, so cells are enough
     store.close()
+
+
+# --------------------------------------------------------------- accept everything that is left in one step
+
+def test_decide_remaining_covers_every_item_and_allows_signing(report):
+    rep, tmp_path = report
+    store = ReviewStore(str(tmp_path / "r.db"))
+    rid = store.start_review(rep)
+    n = store.decide_remaining(rid, "approved", "bulk")
+    assert n == len(rep.groups)                       # nothing was decided before, so one decision per group
+    _, status = store.get_review(rid)
+    assert status == "reviewed"
+    store.sign_off(rid, reviewer="amy")
+    assert store.verify(rid)
+    store.close()
+
+
+def test_decide_remaining_never_overrides_an_existing_decision(report):
+    rep, tmp_path = report
+    store = ReviewStore(str(tmp_path / "r.db"))
+    rid = store.start_review(rep)
+    first, second = rep.groups[0], rep.groups[1]
+    store.decide(rid, first.id, "rejected", "wrong sign")
+    store.decide(rid, second.id, "needs_info", "ask the modeller")
+    n = store.decide_remaining(rid, "approved", "bulk")
+    assert n == len(rep.groups) - 2
+    decisions = {d.target: d for d in store.get_review(rid)[0].review.decisions}
+    assert decisions[first.id].choice == "rejected" and decisions[first.id].comment == "wrong sign"
+    assert decisions[second.id].choice == "needs_info"
+    assert {d.comment for t, d in decisions.items() if t not in (first.id, second.id)} == {"bulk"}   # audit trail
+    store.close()
+
+
+def test_decide_remaining_finishes_a_partly_decided_group_without_touching_the_decided_cell(tmp_path):
+    a = make_xlsx(tmp_path / "a.xlsx", {"S": {"A1": "x", "B1": 1, "C1": 2}})
+    b = make_xlsx(tmp_path / "b.xlsx", {"S": {"A1": "x", "B1": 9, "C1": 8}})
+    rep = compare_paths(a, b)
+    store = ReviewStore(str(tmp_path / "r.db"))
+    rid = store.start_review(rep)
+    store.decide(rid, rep.changes[0].id, "rejected")  # one cell of a two-cell row group
+    assert store.decide_remaining(rid, "approved") == 1
+    got = {d.target: d.choice for d in store.get_review(rid)[0].review.decisions}
+    assert got == {rep.changes[0].id: "rejected", rep.changes[1].id: "approved"}
+    store.sign_off(rid)
+    store.close()
+
+
+def test_decide_remaining_is_refused_after_sign_off_and_for_unknown_choices(report):
+    rep, tmp_path = report
+    store = ReviewStore(str(tmp_path / "r.db"))
+    rid = store.start_review(rep)
+    with pytest.raises(ReviewError, match="Unknown decision"):
+        store.decide_remaining(rid, "maybe")
+    store.decide_remaining(rid, "approved")
+    store.sign_off(rid)
+    with pytest.raises(ReviewError, match="signed off"):
+        store.decide_remaining(rid, "approved")
+    store.close()
