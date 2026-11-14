@@ -97,12 +97,24 @@ def _preview_text(preview: list[tuple[str, Any, str | None]], total: int) -> str
     return "; ".join(bits)
 
 
+def _single_equals(wb: Workbook) -> Workbook:
+    """Some files store a formula as `<f>=B1+B2</f>`. openpyxl then reads `==B1+B2` and writes it back with the
+    extra "=" kept. Excel tolerates that; Google Sheets shows #ERROR! for every such cell. Keep exactly one."""
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                value = cell.value
+                if cell.data_type == "f" and isinstance(value, str) and value.startswith("=="):
+                    cell.value = "=" + value.lstrip("=")
+    return wb
+
+
 def _base_workbook(path_b: Path, model_b: Model) -> Workbook:
     """File B opened for editing (keeps formulas, formats, widths); rebuilt from the parsed model for CSV
     or for a workbook openpyxl cannot reopen."""
     if path_b.suffix.lower() == ".xlsx":
         try:
-            return load_workbook(path_b)
+            return _single_equals(load_workbook(path_b))
         except Exception:  # fall back to the parsed copy rather than fail the export
             pass
     wb = Workbook()

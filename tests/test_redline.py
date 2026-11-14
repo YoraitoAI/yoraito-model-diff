@@ -67,6 +67,27 @@ def test_formulas_stay_live_in_the_copy(tmp_path, out):
     assert ws["A3"].value == "=A1*A2" and _color(ws, "A3") == CHANGED
 
 
+def test_formula_stored_with_a_leading_equals_is_written_with_one(tmp_path, out):
+    """Some files hold `<f>=A1*A2</f>`; copied as `==A1*A2` every such cell is #ERROR! in Google Sheets."""
+    import zipfile
+
+    a = make_xlsx(tmp_path / "a.xlsx", {"S": {"A1": 1, "A2": 2, "A3": "=A1+A2"}})
+    plain = make_xlsx(tmp_path / "plain.xlsx", {"S": {"A1": 1, "A2": 2, "A3": "=A1*A2"}})
+    b = tmp_path / "b.xlsx"
+    with zipfile.ZipFile(plain) as zin, zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename.startswith("xl/worksheets/sheet"):
+                assert b"<f>A1*A2</f>" in data
+                data = data.replace(b"<f>A1*A2</f>", b"<f>=A1*A2</f>")
+            zout.writestr(item, data)
+    write_redline(a, b, out)
+    assert openpyxl.load_workbook(out)["S"]["A3"].value == "=A1*A2"
+    with zipfile.ZipFile(out) as z:
+        sheets = [z.read(n).decode() for n in z.namelist() if n.startswith("xl/worksheets/sheet")]
+    assert not any("<f>=" in s for s in sheets)
+
+
 def test_inserted_row_is_green_deleted_row_is_listed_in_red(tmp_path, out):
     base = {f"A{i}": f"item{i}" for i in range(1, 8)} | {f"B{i}": i * 10 for i in range(1, 8)}
     a = make_xlsx(tmp_path / "a.xlsx", {"S": base})
