@@ -126,47 +126,60 @@ export interface ReviewListItem {
   file_b: string;
 }
 
+/** An error from the server: `code` is its stable machine-readable reason (e.g. "files_not_kept"). */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code: string | null,
+  ) {
+    super(message);
+  }
+}
+
+/** Turn a failed response into an ApiError carrying the server's message and code. */
+export async function failure(res: Response): Promise<ApiError> {
+  let detail = `Request failed (${res.status})`;
+  let code: string | null = null;
+  try {
+    const body = await res.json();
+    if (body.detail) detail = body.detail;
+    if (body.code) code = body.code;
+  } catch {
+    /* keep default */
+  }
+  return new ApiError(detail, res.status, code);
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = await res.json();
-      if (body.detail) detail = body.detail;
-    } catch {
-      /* keep default */
-    }
-    throw new Error(detail);
-  }
+  if (!res.ok) throw await failure(res);
   return res.json() as Promise<T>;
 }
 
-export function decide(
-  reviewId: string,
-  target: string,
-  choice: Decision["choice"],
-  comment: string,
-  reviewer: string,
-): Promise<{ status: string; report: DiffReport }> {
-  return api(`/api/review/${reviewId}/decide`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ target, choice, comment, reviewer }),
-  });
+/** The new file with the changes painted in, opened in Excel on this computer. `opened` is false if it could not launch. */
+export function openRedline(reviewId: string): Promise<{ path: string; opened: boolean }> {
+  return api(`/api/review/${reviewId}/redline/open`, { method: "POST" });
 }
 
-/** "1 row" / "2 rows". */
-export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
+/** The same file, saved through the browser's download. */
+export async function downloadRedline(reviewId: string): Promise<void> {
+  const res = await fetch(`/api/review/${reviewId}/redline`);
+  if (!res.ok) throw await failure(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `changes-${reviewId}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
-/**
- * Is a review item decided? Same rule as the server (review.py): a decision on the group itself, or a
- * decision on every one of its changed cells. A group with no changed cells (an inserted/deleted row or
- * column, an added/removed/renamed sheet) needs a decision of its own.
- */
-export function isGroupDecided(g: ChangeGroup, decisions: Decision[]): boolean {
-  const targets = new Set(decisions.map((d) => d.target));
-  if (targets.has(g.id)) return true;
-  return g.change_ids.length > 0 && g.change_ids.every((id) => targets.has(id));
+/** "Not Found" means the running program is an older copy without the Excel export: it must be restarted. */
+export function excelErrorText(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  return /not found|404/i.test(text)
+    ? "This copy of the program is older than this page and has no Excel export. Close the program (or its black window) and start it again, then compare again."
+    : text;
 }

@@ -14,7 +14,9 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
+import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -33,8 +35,46 @@ class ReviewError(ModelDiffError):
     """A review problem the user caused (unknown id, unsigned sign-off, duplicate import...)."""
 
 
+class FilesNotKept(ReviewError):
+    """The review has no copy of its two files (made before they were kept, or deleted): the UI offers to attach them."""
+
+    code = "files_not_kept"
+
+
 def default_db_path() -> str:
     return os.environ.get("YORAITO_REVIEW_DB", "reviews.db")
+
+
+# A review keeps a private copy of the two files it compared, next to the database, so the highlighted
+# Excel can be produced again at any time (the review itself only stores the result). Local disk only.
+_REVIEW_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def review_files_dir() -> Path:
+    env = os.environ.get("YORAITO_REVIEW_FILES")
+    return Path(env) if env else Path(default_db_path()).resolve().parent / "review_files"
+
+
+def save_review_files(review_id: str, path_a: str | Path, path_b: str | Path) -> None:
+    """Keep a copy of the two compared files (best effort: a failure must not lose the review)."""
+    if not _REVIEW_ID.match(review_id):
+        return
+    try:
+        dest = review_files_dir() / review_id
+        dest.mkdir(parents=True, exist_ok=True)
+        for stem, src in (("a", Path(path_a)), ("b", Path(path_b))):
+            shutil.copyfile(src, dest / f"{stem}{src.suffix.lower()}")
+    except OSError:
+        pass
+
+
+def find_review_files(review_id: str) -> tuple[Path, Path] | None:
+    """The kept copies of a review's two files, or None (older review, imported package, files deleted)."""
+    if not _REVIEW_ID.match(review_id):
+        return None
+    folder = review_files_dir() / review_id
+    found = {stem: next(iter(sorted(folder.glob(f"{stem}.*"))), None) for stem in ("a", "b")}
+    return (found["a"], found["b"]) if found["a"] and found["b"] else None
 
 
 class ReviewStore:
@@ -114,6 +154,44 @@ class ReviewStore:
         self._conn.execute("INSERT OR REPLACE INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
                            [review_id, target, choice, comment, reviewer, datetime.now().isoformat()])
         self._refresh_status(review_id)
+
+    def decide_remaining(self, review_id: str, choice: str = "approved", comment: str = "",
+                         reviewer: str = "user") -> int:
+        """Give every item that has no decision yet the same decision; returns how many items that was.
+
+        Items that already have a decision (a Query or a Reject, say) are left exactly as they are. The
+        decision is written on the whole group when none of its cells was decided individually, otherwise on
+        the cells still missing one. Each decision carries the comment, so the signed report shows which
+        items were accepted in bulk.
+        """
+        if choice not in CHOICES:
+            raise ReviewError(f"Unknown decision '{choice}'. Use one of: {', '.join(CHOICES)}.")
+        row = self._conn.execute("SELECT status FROM reviews WHERE review_id = ?", [review_id]).fetchone()
+        if row is None:
+            raise ReviewError(f"Unknown review: {review_id}")
+        if row[0] == "signed_off":
+            raise ReviewError(f"Review {review_id} is signed off and can no longer be changed.")
+        report, _ = self._load(review_id)
+        missing = set(self._undecided(review_id))
+        in_group: set[str] = set()
+        targets: list[str] = []
+        for g in report.groups:
+            in_group.update(g.change_ids)
+            if not g.change_ids:
+                if g.id in missing:
+                    targets.append(g.id)
+                continue
+            left = [cid for cid in g.change_ids if cid in missing]
+            if not left:
+                continue
+            targets.extend([g.id] if len(left) == len(g.change_ids) else left)
+        targets.extend(sorted(cid for cid in missing if cid not in in_group and cid.startswith("c")))
+        when = datetime.now().isoformat()
+        for target in targets:
+            self._conn.execute("INSERT OR REPLACE INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
+                               [review_id, target, choice, comment, reviewer, when])
+        self._refresh_status(review_id)
+        return len(targets)
 
     def _refresh_status(self, review_id: str) -> None:
         row = self._conn.execute("SELECT status FROM reviews WHERE review_id = ?", [review_id]).fetchone()

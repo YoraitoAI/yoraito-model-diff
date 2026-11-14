@@ -75,7 +75,19 @@ yoraito-model-diff a.xlsx b.xlsx --format json --out diff.json
 
 # Export to PDF
 yoraito-model-diff a.xlsx b.xlsx --format pdf --out diff.pdf
+
+# The new file with the changes painted in, like a git diff (green added, amber changed, red removed;
+# hover a cell for what it was; the first sheet lists every change)
+yoraito-model-diff a.xlsx b.xlsx --format excel --out changes.xlsx
 ```
+
+In the web app, **Compare versions** opens that file in Excel straight away; save it from Excel with File > Save As.
+Clicking an earlier comparison in the list opens a small panel with two choices, **Open in Excel** and **Open in
+Google Sheets** (Sheets cannot read a file from your computer by itself, so this downloads it and opens Sheets to
+import it: File > Import > Upload; that import is the only step that sends the file to Google). Each comparison keeps
+a private copy of the two files next to its database (`review_files/`, or `YORAITO_REVIEW_FILES`) so this works any
+time; delete that folder to remove them. The web app has no review or sign-off screen; that workflow (decisions,
+sign-off, verification) is still available from the command line (`yoraito-model-diff review ...`) and the API.
 
 ### Version History
 

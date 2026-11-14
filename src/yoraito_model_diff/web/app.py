@@ -18,8 +18,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
@@ -45,7 +48,16 @@ from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.report import generate_markdown, generate_html, generate_json
 from yoraito_model_diff.gsheets import parse_google_sheet_from_env
 from yoraito_model_diff.result import compare_models, compare_paths
-from yoraito_model_diff.review import ReviewStore
+from yoraito_model_diff.redline import write_redline
+from yoraito_model_diff.parser import _file_hash as file_fingerprint
+from yoraito_model_diff.review import (
+    FilesNotKept,
+    ReviewError,
+    ReviewStore,
+    find_review_files,
+    review_files_dir,
+    save_review_files,
+)
 from yoraito_model_diff.schema import DiffReport
 
 DEFAULT_PORT = 17842
@@ -286,14 +298,17 @@ def _review_store() -> ReviewStore:
 
 @app.post("/api/review/start")
 def api_review_start(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
-    """Diff two uploads and open a review for the result."""
+    """Diff two uploads and open a review for the result (a private copy of the files is kept for the Excel export)."""
     with _workdir() as workdir:
-        report = _compare_uploads(file_a, file_b, workdir)
+        path_a = _save_upload(file_a, workdir, "a")
+        path_b = _save_upload(file_b, workdir, "b")
+        report = compare_paths(path_a, path_b, name_a=_basename(file_a.filename), name_b=_basename(file_b.filename))
         store = _review_store()
         try:
             review_id = store.start_review(report)
         finally:
             store.close()
+        save_review_files(review_id, path_a, path_b)
         return JSONResponse(content={"review_id": review_id, "report": report.model_dump(mode="json")})
 
 
@@ -327,6 +342,24 @@ def api_review_decide(review_id: str, body: DecisionBody):
         store.close()
 
 
+class DecideRemainingBody(BaseModel):
+    choice: Literal["approved", "rejected", "needs_info", "skipped"] = "approved"
+    comment: str = "Accepted in bulk (all remaining items)"
+    reviewer: str = "user"
+
+
+@app.post("/api/review/{review_id}/decide-remaining")
+def api_review_decide_remaining(review_id: str, body: DecideRemainingBody):
+    """One decision for every item that has none yet; items already decided are not touched."""
+    store = _review_store()
+    try:
+        count = store.decide_remaining(review_id, body.choice, body.comment, body.reviewer)
+        report, status = store.get_review(review_id)
+        return JSONResponse(content={"decided": count, "status": status, "report": report.model_dump(mode="json")})
+    finally:
+        store.close()
+
+
 @app.post("/api/review/{review_id}/sign")
 def api_review_sign(review_id: str, body: SignBody):
     store = _review_store()
@@ -346,6 +379,98 @@ def api_review_verify(review_id: str):
         return JSONResponse(content={"ok": store.verify(review_id)})
     finally:
         store.close()
+
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _kept_files(review_id: str) -> tuple[Path, Path]:
+    files = find_review_files(review_id)
+    if files is None:
+        raise FilesNotKept("This review has no copy of the two files yet. Choose the same two files you "
+                           "compared, once, and the Excel view will work from then on.")
+    return files
+
+
+@app.post("/api/review/{review_id}/files")
+def api_review_attach_files(review_id: str, file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
+    """Give a review its two files (for reviews made before they were kept). Each must match the review's fingerprint."""
+    store = _review_store()
+    try:
+        report, _status = store.get_review(review_id)
+    finally:
+        store.close()
+    with _workdir() as workdir:
+        path_a = _save_upload(file_a, workdir, "a")
+        path_b = _save_upload(file_b, workdir, "b")
+        for side, path, expected in (("Before", path_a, report.files.a.sha256),
+                                     ("After", path_b, report.files.b.sha256)):
+            if file_fingerprint(path) != expected:
+                raise ReviewError(f"The '{side}' file is not the one this review was made from "
+                                  f"(expected {report.files.a.name if side == 'Before' else report.files.b.name}). "
+                                  "Choose the same file you compared.")
+        save_review_files(review_id, path_a, path_b)
+    if find_review_files(review_id) is None:
+        raise ReviewError("The files could not be saved next to the review database (is the folder writable?).")
+    return JSONResponse(content={"ok": True})
+
+
+def _redline_for_review(review_id: str, out_path: Path) -> None:
+    """Write the highlighted workbook of a review, with the reviewer's decisions."""
+    files = _kept_files(review_id)
+    store = _review_store()
+    try:
+        report, _status = store.get_review(review_id)
+    finally:
+        store.close()
+    write_redline(files[0], files[1], out_path, review=report,
+                  name_a=report.files.a.name, name_b=report.files.b.name)
+
+
+@app.get("/api/review/{review_id}/redline")
+def api_review_redline(review_id: str):
+    """Download the new file with the changes painted in (green added, red removed, amber changed)."""
+    workdir = Path(tempfile.mkdtemp(prefix="yoraito-"))
+    try:
+        out = workdir / "changes.xlsx"
+        _redline_for_review(review_id, out)
+    except BaseException:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    return FileResponse(str(out), media_type=XLSX_MIME, filename=f"changes-{review_id}.xlsx",
+                        background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True))
+
+
+@app.post("/api/review/{review_id}/redline/open")
+def api_review_redline_open(review_id: str):
+    """Write the highlighted workbook next to the review's files and open it in the default spreadsheet app.
+
+    Safe because the server only answers this computer (see the security notes at the top).
+    """
+    _kept_files(review_id)  # also validates the id before it is used as a folder name
+    folder = review_files_dir() / review_id
+    for old in folder.glob("changes-*.xlsx"):  # earlier exports (best effort: one may still be open in Excel)
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    out = folder / f"changes-{datetime.now().strftime('%H%M%S')}.xlsx"
+    _redline_for_review(review_id, out)
+    return JSONResponse(content={"path": str(out), "opened": _open_in_default_app(out)})
+
+
+def _open_in_default_app(path: Path) -> bool:
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(path))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(path)])
+        else:
+            subprocess.Popen(["xdg-open", str(path)])
+        return True
+    except Exception:
+        log.warning("could not open the highlighted workbook in a spreadsheet app", exc_info=True)
+        return False
 
 
 @app.get("/api/review/{review_id}/export")

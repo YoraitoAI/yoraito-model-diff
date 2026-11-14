@@ -22,6 +22,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
+from functools import cached_property
 from difflib import SequenceMatcher
 from typing import Any, Callable, Iterable
 
@@ -79,8 +80,9 @@ class AxisAlignment:
         self._anchor_a = [a for a, _ in anchors]
         self._anchor_offset = [b - a for a, b in anchors]
 
-    @property
+    @cached_property
     def identity(self) -> bool:
+        # Computed once: it is read for every cell (the column pass), so a scan here would be O(rows x cells).
         if self._a_to_b is None:
             return True
         if self.inserted or self.deleted or self.moved or self.blank_inserted or self.blank_deleted:
@@ -175,6 +177,18 @@ def align_axis(a_items: list[tuple[int, Any, Any]], b_items: list[tuple[int, Any
         if candidates:
             run_a = runs_a[candidates.pop(0)]
             moved_seq.extend(zip(run_a, run_b))
+    # Rows still unmatched after that: a re-sorted list leaves no block in the same order on both sides, but each
+    # row still exists on both sides with identical content. Pair them one by one: they moved, they are not
+    # "inserted" and "deleted". (Equal rows are paired first-to-first.)
+    taken_a = {i for i, _ in moved_seq}
+    taken_b = {j for _, j in moved_seq}
+    waiting: dict[Any, list[int]] = defaultdict(list)
+    for i in un_a:
+        if i not in taken_a:
+            waiting[sa[i]].append(i)
+    for j in un_b:
+        if j not in taken_b and waiting.get(sb[j]):
+            moved_seq.append((waiting[sb[j]].pop(0), j))
     if moved_seq:
         pairs = sorted(pairs + moved_seq)
         matched_a.update(i for i, _ in moved_seq)

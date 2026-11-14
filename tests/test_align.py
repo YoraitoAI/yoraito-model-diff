@@ -252,3 +252,35 @@ def test_empty_string_cell_is_the_same_as_a_missing_cell(tmp_path):
     b = make_xlsx(tmp_path / "b.xlsx", {"A1": "Revenue", "B1": 100, "A3": "Cost", "B3": 40})
     result = diff_models(parse_file(a), parse_file(b))
     assert result.cell_changes == [] and result.structure == []
+
+
+# --------------------------------------------------------------- found by the stress battery
+
+def test_resorted_rows_are_moves_not_insert_plus_delete(tmp_path):
+    data = [["Item", "Val"]] + [[f"Line {i:02d}", i * 10] for i in range(1, 21)]
+    resorted = [data[0]] + sorted(data[1:], key=lambda r: -r[1])
+    a, b = tmp_path / "a.xlsx", tmp_path / "b.xlsx"
+    for path, rows in ((a, data), (b, resorted)):
+        wb = openpyxl.Workbook()
+        for r in rows:
+            wb.active.append(r)
+        wb.save(path)
+    result = diff_models(parse_file(a), parse_file(b))
+    kinds = {s.kind for s in result.structure}
+    assert kinds == {"row_moved"} and result.cell_changes == []
+
+
+def test_floating_point_noise_in_a_constant_is_not_an_edit(tmp_path):
+    a = make_xlsx(tmp_path / "a.xlsx", {"A1": "Rate", "B1": 40})
+    b = make_xlsx(tmp_path / "b.xlsx", {"A1": "Rate", "B1": 40.00000000001})
+    assert diff_models(parse_file(a), parse_file(b)).cell_changes == []
+    c = make_xlsx(tmp_path / "c.xlsx", {"A1": "Rate", "B1": 40.01})
+    assert len(diff_models(parse_file(a), parse_file(c)).cell_changes) == 1   # a real edit is still an edit
+
+
+def test_axis_identity_is_computed_once():
+    # It is read for every cell by the column pass; recomputing it made large sheets quadratic (30,000 rows: 410 s).
+    from yoraito_model_diff.align import AxisAlignment
+    al = AxisAlignment(pairs=[(i, i) for i in range(1, 50)])
+    assert al.identity is True
+    assert "identity" in vars(al)        # cached on the instance

@@ -104,3 +104,19 @@ def test_index_serves_react_build(review_db):
     res = client.get("/")
     assert res.status_code == 200
     assert "model-diff" in res.text  # built Vite index carries the app title
+
+
+def test_decide_remaining_over_http_keeps_existing_decisions_and_enables_signing(review_db, pair):
+    review_id, report = _open_review(pair)
+    first = report["groups"][0]
+    client.post(f"/api/review/{review_id}/decide", json={"target": first["id"], "choice": "needs_info", "comment": "check"})
+    res = client.post(f"/api/review/{review_id}/decide-remaining", json={})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["decided"] == len(report["groups"]) - 1 and body["status"] == "reviewed"
+    kept = {d["target"]: d for d in body["report"]["review"]["decisions"]}
+    assert kept[first["id"]]["choice"] == "needs_info"
+    assert {d["comment"] for t, d in kept.items() if t != first["id"]} == {"Accepted in bulk (all remaining items)"}
+    assert client.post(f"/api/review/{review_id}/sign", json={"reviewer": "amy"}).status_code == 200
+    again = client.post(f"/api/review/{review_id}/decide-remaining", json={})   # signed: refused, not silently ignored
+    assert again.status_code >= 400
