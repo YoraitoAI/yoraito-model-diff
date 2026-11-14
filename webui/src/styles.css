@@ -115,6 +115,18 @@ h2 { font-size: 15px; margin: 24px 0 8px; }
 .primary-btn:disabled { background: #93b4f8; cursor: not-allowed; }
 .primary-btn.small { padding: 6px 12px; font-size: 12px; }
 .secondary-btn.small { padding: 6px 12px; font-size: 12px; font-weight: 600; margin-right: 8px; }
+
+
+
+
+.attach-files .attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  margin-top: 8px;
+}
+
 .secondary-btn:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
 .secondary-btn {
   border: 1px solid var(--border);
@@ -240,3 +252,29 @@ h2 { font-size: 15px; margin: 24px 0 8px; }
 
 .error-bar { background: var(--red-bg); color: var(--red-text); border: 1px solid #fecaca; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; cursor: pointer; }
 .loading { color: var(--muted); padding: 24px; }
+
+.status-line { margin-top: 12px; color: var(--muted); font-size: 13px; }
+.row-action { color: var(--blue); font-size: 12px; text-align: right; white-space: nowrap; }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+.modal {
+  position: relative;
+  background: #fff;
+  border-radius: 10px;
+  padding: 24px;
+  width: min(480px, 92vw);
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25);
+}
+.modal-close { position: absolute; top: 8px; right: 12px; border: none; background: none; font-size: 22px; cursor: pointer; color: var(--muted); }
+.modal-files { font-weight: 600; margin: 4px 24px 18px 0; word-break: break-word; }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.modal-message { margin-top: 14px; font-size: 13px; color: var(--muted); white-space: pre-line; }
+.modal .attach-files { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; font-size: 13px; }

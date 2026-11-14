@@ -42,9 +42,11 @@ def _run(argv: list[str]) -> None:
     )
     parser.add_argument("file_a", nargs="?", help="First model file (.xlsx, .csv)")
     parser.add_argument("file_b", nargs="?", help="Second model file (.xlsx, .csv)")
-    parser.add_argument("--format", choices=["console", "html", "markdown", "json", "pdf"],
-                        default="console", help="Output format (default: console)")
-    parser.add_argument("--out", help="Output file path (for html, markdown, json, pdf)")
+    parser.add_argument("--format", choices=["console", "html", "markdown", "json", "pdf", "excel"],
+                        default="console",
+                        help="Output format (default: console). 'excel' writes the new file with the changes "
+                             "painted in (green added, red removed, amber changed)")
+    parser.add_argument("--out", help="Output file path (for html, markdown, json, pdf, excel)")
     parser.add_argument("--formulas", action="store_true", help="Show formula changes")
     parser.add_argument("--impact", action="store_true", help="Show impact analysis")
     parser.add_argument("--shifts", action="store_true", help="Show structural changes (inserted/deleted/moved rows and columns)")
@@ -181,6 +183,16 @@ def _run(argv: list[str]) -> None:
             if not path.exists():
                 print(f"Error: file not found: {path}")
                 sys.exit(1)
+        if args.format == "excel":
+            if not args.out:
+                print("Error: --out is required for excel format, e.g. --out changes.xlsx")
+                sys.exit(1)
+            from yoraito_model_diff.redline import write_redline
+            stats = write_redline(path_a, path_b, args.out)
+            print(f"Highlighted workbook written to {args.out}")
+            print(f"  {sum(stats.painted.values())} cells coloured, {stats.listed_only} entries listed on the "
+                  f"'Diff summary' sheet only (deleted rows/columns, removed sheets)")
+            return
         report = compare_paths(path_a, path_b)
 
     _emit(report, args)
@@ -232,6 +244,8 @@ def _review_command(rest: list[str]) -> None:
             from yoraito_model_diff.result import compare_paths
             report = compare_paths(Path(a.file_a), Path(a.file_b))
             review_id = store.start_review(report)
+            from yoraito_model_diff.review import save_review_files
+            save_review_files(review_id, a.file_a, a.file_b)  # lets the web UI export the highlighted Excel
             print(f"Review started: {review_id}")
             print(f"  {report.files.a.name} vs {report.files.b.name}: {report.summary.total_changes} changes")
         elif a.action == "list":

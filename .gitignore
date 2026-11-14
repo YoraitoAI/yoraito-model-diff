@@ -16,5 +16,6 @@ node_modules/
 # Review store: signed reviews and decisions about real financial models. Never commit these.
 reviews.db
 reviews.db.wal
+review_files/
 *.db
 *.db.wal

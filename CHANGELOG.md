@@ -6,9 +6,25 @@ All notable changes. This project is a pre-1.0 preview; the result schema is ver
 ## Unreleased (0.1.0 preview)
 
 ### Added
-- **Accept all remaining** on the review screen: one click (with a confirmation) decides every item that has no
-  decision yet. Items already marked Query or Reject are never changed, and each bulk-accepted item carries the
-  comment "Accepted in bulk" in the signed record. API: `POST /api/review/{id}/decide-remaining`.
+- **Simplified web app.** "Compare versions" opens the new file in Excel with the changes coloured in; the user
+  saves it from Excel. The list of earlier comparisons shows a small panel on click with two choices, **Open in
+  Excel** and **Open in Google Sheets** (downloads the file and opens Sheets to import it). The web review screen,
+  the sign-off screen and the reviewer-name field are removed from the web app; the review, decision and sign-off
+  workflow remains in the CLI (`review ...`), the API and the store.
+- **Highlighted Excel** ("redline"): the new file with the differences painted in like a git diff. Green is
+  added (new cells, inserted rows/columns, new sheets), amber is changed (a cell comment shows the old value or
+  formula), red is removed (the cell is blank now; a comment shows what it held), blue is a format-only change,
+  lavender is moved rows. The first sheet, "Diff summary", lists every change with links to the cells and, from a
+  review that has decisions, the decision and comment. Rows/columns and sheets that no longer exist in the new file cannot
+  be painted without shifting every formula, so they are listed there in red. CLI: `--format excel --out changes.xlsx`; API: `GET /api/review/{id}/redline` and
+  `POST /api/review/{id}/redline/open`. A review keeps a private copy of its two files in `review_files/` next to
+  its database (`YORAITO_REVIEW_FILES` to move it) to build this. Opened and checked in real Excel.
+  A review made before the files were kept asks once for the two original files (checked against the review's
+  SHA-256 fingerprints; a wrong file is refused): `POST /api/review/{id}/files`.
+- **Accept all remaining** (store, API and CLI): decides every item that has no decision yet. Items already marked
+  Query or Reject are never changed, and each bulk-accepted item carries the comment "Accepted in bulk" in the
+  signed record. API: `POST /api/review/{id}/decide-remaining`. (The web review screen that had the button was
+  later removed, see "Simplified web app" above.)
 - One-file Windows program for non-developers: double-click, the browser opens, nothing to install.
   Built and smoke-tested by `.github/workflows/release.yml` and attached to a GitHub Release with a
   SHA-256 checksum; guide in `docs/INSTALL_WINDOWS.md`. The launcher keeps review records in the user's own

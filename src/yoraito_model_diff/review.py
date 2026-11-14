@@ -14,7 +14,9 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
+import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -33,8 +35,46 @@ class ReviewError(ModelDiffError):
     """A review problem the user caused (unknown id, unsigned sign-off, duplicate import...)."""
 
 
+class FilesNotKept(ReviewError):
+    """The review has no copy of its two files (made before they were kept, or deleted): the UI offers to attach them."""
+
+    code = "files_not_kept"
+
+
 def default_db_path() -> str:
     return os.environ.get("YORAITO_REVIEW_DB", "reviews.db")
+
+
+# A review keeps a private copy of the two files it compared, next to the database, so the highlighted
+# Excel can be produced again at any time (the review itself only stores the result). Local disk only.
+_REVIEW_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def review_files_dir() -> Path:
+    env = os.environ.get("YORAITO_REVIEW_FILES")
+    return Path(env) if env else Path(default_db_path()).resolve().parent / "review_files"
+
+
+def save_review_files(review_id: str, path_a: str | Path, path_b: str | Path) -> None:
+    """Keep a copy of the two compared files (best effort: a failure must not lose the review)."""
+    if not _REVIEW_ID.match(review_id):
+        return
+    try:
+        dest = review_files_dir() / review_id
+        dest.mkdir(parents=True, exist_ok=True)
+        for stem, src in (("a", Path(path_a)), ("b", Path(path_b))):
+            shutil.copyfile(src, dest / f"{stem}{src.suffix.lower()}")
+    except OSError:
+        pass
+
+
+def find_review_files(review_id: str) -> tuple[Path, Path] | None:
+    """The kept copies of a review's two files, or None (older review, imported package, files deleted)."""
+    if not _REVIEW_ID.match(review_id):
+        return None
+    folder = review_files_dir() / review_id
+    found = {stem: next(iter(sorted(folder.glob(f"{stem}.*"))), None) for stem in ("a", "b")}
+    return (found["a"], found["b"]) if found["a"] and found["b"] else None
 
 
 class ReviewStore:

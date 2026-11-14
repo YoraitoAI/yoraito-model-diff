@@ -102,7 +102,7 @@ What the platform does **not** do today:
 
 ## 7. Quality evidence
 
-- 358 automated tests, run on Windows locally. The CI matrix is configured for Linux, macOS and Windows on
+- 380 automated tests, run on Windows locally. The CI matrix is configured for Linux, macOS and Windows on
   Python 3.11-3.13; check the PR's checks for those results.
 - Benchmark `scripts/benchmark.py`: 20,000 rows × 20 columns, 10 edits and 1 inserted row yields exactly
   those 11 changes (about 30 s end to end on a developer laptop; budget is load-calibrated).
