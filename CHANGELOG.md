@@ -6,6 +6,13 @@ All notable changes. This project is a pre-1.0 preview; the result schema is ver
 ## Unreleased (0.1.0 preview)
 
 ### Added
+- **Desktop app (Electron), in `desktop/`:** the web app in its own window, with an NSIS installer (per-user, no
+  administrator rights) built by `desktop/build_desktop.py`. It runs the existing engine as a one-folder PyInstaller
+  backend on `127.0.0.1`, keeps its data in `%LOCALAPPDATA%\Yoraito\` (copying earlier history from the one-file
+  program's folder, never moving it), blocks every network request except its own backend, and switches off the AI and
+  Google-by-URL routes. Guide: `docs/DESKTOP.md`. The web app and the comparison engine are unchanged.
+- The landing page's **Download for Windows** button finds the newest release's `.exe` (pre-releases included)
+  and links straight to it; if that lookup fails it opens the Releases page.
 - **Simplified web app.** "Compare versions" opens the new file in Excel with the changes coloured in; the user
   saves it from Excel. The list of earlier comparisons shows a small panel on click with two choices, **Open in
   Excel** and **Open in Google Sheets** (downloads the file and opens Sheets to import it). The web review screen,

@@ -31,7 +31,8 @@
   <div class="hero">
     <h1>yoraito-model-diff</h1>
     <p class="subtitle">Git for Excel. Pick two versions of a financial model and see the new one in Excel with every change coloured in.</p>
-    <a href="https://github.com/YoraitoAI/yoraito-model-diff/releases" class="cta">Download for Windows</a>
+    <a id="download" href="https://github.com/YoraitoAI/yoraito-model-diff/releases" class="cta">Download for Windows</a>
+    <p id="download-note" style="margin-top: 10px; color: #888;">Windows 10 or 11 (64-bit) · one file · no install</p>
     <p style="margin-top: 15px; color: #888;">MIT License · Runs on your computer · Your files are not uploaded · No Per-User Fees</p>
   </div>
 
@@ -93,5 +94,32 @@
     <p>Built by <a href="https://github.com/YoraitoAI">Yoraito</a> — open-source finance tools for accountants and PE finance teams.</p>
     <p>MIT License · <a href="https://github.com/YoraitoAI/yoraito-model-diff">GitHub</a> · <a href="https://github.com/YoraitoAI/yoraito-model-diff/issues">Issues</a></p>
   </div>
+  <script>
+    // Point the Download button straight at the newest release's .exe (pre-releases included).
+    // If the lookup fails (offline, rate limit, private repo) the button keeps going to the Releases page.
+    (function () {
+      var REPO = "YoraitoAI/yoraito-model-diff";
+      var button = document.getElementById("download");
+      var note = document.getElementById("download-note");
+      if (!button || !window.fetch) return;
+      fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=5")
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (releases) {
+          for (var i = 0; i < releases.length; i++) {
+            if (releases[i].draft) continue;
+            var assets = releases[i].assets || [];
+            for (var j = 0; j < assets.length; j++) {
+              if (/\.exe$/i.test(assets[j].name)) {
+                button.href = assets[j].browser_download_url;
+                if (note) note.textContent = releases[i].tag_name + " · " + Math.round(assets[j].size / 1048576) +
+                  " MB · Windows 10 or 11 (64-bit) · no install";
+                return;
+              }
+            }
+          }
+        })
+        .catch(function () {});
+    })();
+  </script>
 </body>
 </html>

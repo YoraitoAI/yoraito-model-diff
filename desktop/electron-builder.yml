@@ -1,0 +1,35 @@
+# Packages the Electron shell plus the pre-built Python backend into a Windows installer.
+# Run through build_desktop.py (it builds the frontend and the backend first).
+appId: com.yoraito.modeldiff
+productName: Yoraito
+copyright: MIT License
+directories:
+  output: ../release
+  buildResources: assets
+files:
+  - main.js
+  - preload.js
+  - loading.html
+  - assets/**
+  - package.json
+extraResources:
+  # The one-folder Python backend. Ends up in <install folder>\resources\backend\yoraito-backend\
+  - from: stage/backend/yoraito-backend
+    to: backend/yoraito-backend
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/icon.ico
+  artifactName: Yoraito-Setup-${version}.${ext}
+nsis:
+  oneClick: false                      # a normal wizard: welcome, folder, install, finish
+  perMachine: false                    # per-user install: no administrator rights needed
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createStartMenuShortcut: true
+  createDesktopShortcut: true
+  shortcutName: Yoraito
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false      # uninstalling NEVER removes %LOCALAPPDATA%\Yoraito (your review history)
+  uninstallDisplayName: Yoraito
