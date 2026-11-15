@@ -1,82 +1,86 @@
 # Demo Video Script: yoraito-model-diff
 
-**Duration**: 2 minutes
+**Duration**: about 90 seconds
 **Format**: Screen recording with voiceover
 **Target**: Accountants, PE finance teams, Excel power users
+**Before recording**: use the Windows program from the latest release, and a pair of files where the new version
+has a few changed cells, an inserted row, and a changed formula (for example the pair in `testing/`, or
+`python scripts/make_realistic_models.py`). Use only the screens and buttons that exist in the app; nothing here
+should be shown that the program does not do.
 
 ---
 
-## Scene 1: The Problem (0:00 - 0:20)
+## Scene 1: The Problem (0:00 - 0:15)
 
-**Visual**: Screen recording of someone manually comparing two Excel files side by side. Scrolling through tabs, highlighting cells, copy-pasting into a comparison sheet.
+**Visual**: Someone flicking between two Excel windows, scrolling through tabs, highlighting cells by hand.
 
-**Voiceover**: "You've updated your financial model. Now you need to know what changed. But comparing two 50-tab Excel workbooks manually takes hours. And you're never sure you caught everything."
+**Voiceover**: "You've updated your financial model. Now you need to know what changed. Comparing two workbooks by
+hand takes hours, and you're never sure you caught everything."
 
 **Text overlay**: "Manual model comparison: hours of work, easy to miss changes"
 
 ---
 
-## Scene 2: The Solution (0:20 - 0:40)
+## Scene 2: Start the Program (0:15 - 0:30)
 
-**Visual**: Open terminal or web app. Upload two files. Click "Compare Models." Results appear instantly.
+**Visual**: Downloads page on GitHub, the single `.exe`. Double-click it. The black window appears, then the
+browser opens on "Compare two versions".
 
-**Voiceover**: "yoraito-model-diff compares two Excel models in seconds. Every cell, every formula, every named range. Instantly."
+**Voiceover**: "Download one file and double-click it. Nothing to install. It runs on your own computer, and your
+files are never uploaded."
 
-**Text overlay**: "yoraito-model-diff: git diff for Excel"
-
----
-
-## Scene 3: The Diff View (0:40 - 1:00)
-
-**Visual**: Walk through the web UI:
-- Summary bar: "4 changes: 2 changed, 2 added"
-- Sheets info: "All sheets unchanged"
-- Diff table: show changed cells highlighted (yellow=changed, green=added, red=removed)
-- Filter by type or search
-
-**Voiceover**: "See exactly what changed. Changed cells in yellow, added in green, removed in red. Filter by change type or search for specific cells."
-
-**Text overlay**: "Cell-level diff with highlighting"
+**Text overlay**: "One file · double-click · runs on your computer"
 
 ---
 
-## Scene 4: Formula Analysis (1:00 - 1:15)
+## Scene 3: Compare (0:30 - 0:50)
 
-**Visual**: Show formula changes panel. A cell where the formula changed from `=B5*1.05` to `=B5*1.07`. Show impact analysis: "3 downstream cells affected."
+**Visual**: Click the BEFORE card and choose the approved file. Click the AFTER card and choose the new file.
+Click **Compare versions**. The status line reads "N changes found. Opened in Excel."
 
-**Voiceover**: "Formula changes are tracked separately. See which downstream cells are impacted by each change. No surprises."
+**Voiceover**: "Choose the version you approved, then the new version, and click Compare. A few seconds later
+Excel opens with the new file."
 
-**Text overlay**: "Formula tracking + impact analysis"
-
----
-
-## Scene 5: AI Summary (1:15 - 1:30)
-
-**Visual**: Click "AI Summary" button. AI explains: "Revenue growth assumption changed from 5% to 7%, increasing projected revenue by $2M. Two new line items added to the cost structure."
-
-**Voiceover**: "AI explains what changed in plain English. Bring your own AI — OpenAI, Anthropic, or run locally with Ollama. Your data stays on your machine."
-
-**Text overlay**: "AI summaries with BYOAI (Bring Your Own AI)"
+**Text overlay**: "Choose two files → Compare"
 
 ---
 
-## Scene 6: Export & Version History (1:30 - 1:45)
+## Scene 4: The Result in Excel (0:50 - 1:15)
 
-**Visual**: Click "Export Markdown" → file downloads. Show version history: save, diff, rollback. Show Excel add-in: click "Compare Models" in ribbon.
+**Visual**: The opened workbook. Pan over a sheet: green cells (added, including an inserted row), yellow cells
+(changed). Hover a yellow cell so its note shows the old value. Switch to the first sheet, **Diff summary**, and
+click a link to jump to a changed cell. Point at the red list for deleted rows.
 
-**Voiceover**: "Export as Markdown, HTML, JSON, or PDF. Save versions for later comparison. Or use the Excel add-in for a native experience."
+**Voiceover**: "Green is new, yellow is changed, and the note on the cell shows what it was before. The first
+sheet lists every change with a link to the cell. Anything that no longer exists, like a deleted row, is listed
+there in red."
 
-**Text overlay**: "Export any format · Version history · Excel add-in"
+**Text overlay**: "Green added · Yellow changed (note shows the old value) · Red removed"
 
 ---
 
-## Scene 7: Call to Action (1:45 - 2:00)
+## Scene 5: Keep It, or Come Back Later (1:15 - 1:30)
+
+**Visual**: In Excel choose File, Save As. Back in the browser, show **Recent comparisons**, click a row, and show
+the two buttons **Open in Excel** and **Open in Google Sheets**.
+
+**Voiceover**: "Save it from Excel like any other file. Every comparison is kept in the list, and one click opens
+it again, in Excel or in Google Sheets."
+
+**Text overlay**: "Save from Excel · Recent comparisons · Open in Excel or Google Sheets"
+
+Note for the editor: do not claim Google Sheets opens by itself. If shown, show the import step (File, Import,
+Upload), because Google cannot read a file from the computer on its own.
+
+---
+
+## Scene 6: Call to Action (1:30 - 1:40)
 
 **Visual**: GitHub page. Star button. Download button.
 
-**Voiceover**: "Free and open source. MIT license. Your data never leaves your computer. Try it today."
+**Voiceover**: "Free and open source. MIT license. Try it today."
 
-**Text overlay**: "github.com/YoraitoAI/yoraito-model-diff · Free · Open Source · 100% Local"
+**Text overlay**: "github.com/YoraitoAI/yoraito-model-diff · Free · Open Source · Runs on your computer"
 
 ---
 
@@ -87,11 +91,11 @@
 - **Voiceover**: Record separately, sync in post
 - **Music**: Light, upbeat background track (low volume)
 - **Captions**: Add subtitles for accessibility
-- **Thumbnail**: Split screen — left: painful manual comparison, right: instant diff
+- **Thumbnail**: Split screen. Left: two Excel windows side by side. Right: the coloured result.
 - **Upload to**: YouTube, LinkedIn, Twitter/X, Reddit (r/excel)
 
 ## Companion Assets
 
-1. **Before/After GIF** (10 seconds) — Loop: manual comparison → yoraito-model-diff → results
-2. **Screenshot** — Clean diff table with highlighting
-3. **Social post** — "I built git diff for Excel. Free and open source. [link]"
+1. **Screenshot**: the coloured workbook next to its Diff summary sheet.
+2. **Short GIF** (10 seconds): Compare, then Excel opening with the colours.
+3. **Social post**: "I built git diff for Excel. Pick two versions, get the new one coloured in. Free and open source. [link]"

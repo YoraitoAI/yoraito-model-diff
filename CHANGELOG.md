@@ -37,6 +37,10 @@ All notable changes. This project is a pre-1.0 preview; the result schema is ver
 - Community files: `CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates.
 
 ### Changed
+- The Windows release check now also starts a comparison and downloads the highlighted Excel from the built
+  program. The Windows guide, landing page and demo-video script describe the real flow (Compare, Excel opens);
+  the landing page no longer offers a PyPI install (the package is not on PyPI) or presents AI summaries and
+  Google Sheets diffing as headline features of the Windows download.
 - Sign-off requires a decision on every item (changed cells, inserted/deleted/moved rows and columns, sheet
   changes), in the store as well as the UI. The review screen lists every item with its sheet and reconciles
   with "Changes found".
