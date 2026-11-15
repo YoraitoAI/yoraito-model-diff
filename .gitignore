@@ -19,3 +19,9 @@ reviews.db.wal
 review_files/
 *.db
 *.db.wal
+
+# Desktop app (Electron): build outputs and the build venv
+.venv-desktop/
+release/
+desktop/node_modules/
+desktop/stage/
