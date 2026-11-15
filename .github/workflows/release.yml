@@ -73,6 +73,22 @@ jobs:
             if (($head -join ",") -ne "37,80,68,70,45") {   # the bytes of "%PDF-"
               throw "PDF export did not produce a PDF."
             }
+            # The highlighted Excel: start a comparison, then download its workbook.
+            curl.exe -s -X POST "http://127.0.0.1:17890/api/review/start" `
+              -F "file_a=@testing/header_v1.xlsx" -F "file_b=@testing/header_v2.xlsx" -o review.json
+            $rv = Get-Content review.json -Raw | ConvertFrom-Json
+            if (-not $rv.review_id) { throw "A comparison could not be started." }
+            curl.exe -s -f "http://127.0.0.1:17890/api/review/$($rv.review_id)/redline" -o changes.xlsx
+            if ($LASTEXITCODE -ne 0) { throw "The highlighted Excel could not be downloaded." }
+            $zipHead = [System.IO.File]::ReadAllBytes("changes.xlsx")[0..1]
+            if (($zipHead -join ",") -ne "80,75") { throw "The highlighted Excel is not an .xlsx file." }   # "PK"
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path changes.xlsx))
+            try {
+              $entry = $zip.GetEntry("xl/workbook.xml")
+              $workbook = (New-Object System.IO.StreamReader($entry.Open())).ReadToEnd()
+            } finally { $zip.Dispose() }
+            if ($workbook -notmatch "Diff summary") { throw "The highlighted Excel has no 'Diff summary' sheet." }
             Write-Host "Smoke test passed."
           } finally {
             if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
@@ -107,7 +123,8 @@ jobs:
             gh release upload $env:TAG $files --clobber
           } else {
             $notes = "Windows program: download yoraito-model-diff-windows-x64.exe and double-click it. " +
-                     "No Python needed. Windows may show a blue 'Windows protected your PC' screen because the " +
+                     "Choose two Excel files, click Compare, and the new file opens in Excel with the changes coloured in. " +
+                     "Your files stay on your computer. No Python needed. Windows may show a blue 'Windows protected your PC' screen because the " +
                      "program is not code-signed yet: click 'More info', then 'Run anyway'. " +
                      "Check the download against the .sha256 file if you like. See docs/INSTALL_WINDOWS.md."
             gh release create $env:TAG $files --title "yoraito-model-diff $env:TAG" --notes $notes --prerelease

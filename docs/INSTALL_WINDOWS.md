@@ -1,7 +1,7 @@
 # Using yoraito-model-diff on Windows (no Python, no command line)
 
-yoraito-model-diff compares two versions of an Excel model and shows you what changed, so you can review it,
-accept or reject each change, and sign off. It runs **on your own computer**. Your files are not uploaded.
+yoraito-model-diff compares two versions of an Excel model and opens the new version in Excel with every change
+coloured in, like a git diff. It runs **on your own computer**. Your files are not uploaded.
 
 ## Get it
 
@@ -23,11 +23,26 @@ That single file is the whole program. There is nothing to install.
 
 1. **BEFORE** is the version you approved. Click it and choose that Excel file.
 2. **AFTER** is the new version. Click it and choose that file.
-3. Click **Compare versions**.
-4. Go through the list. For each item choose **Accept**, **Query modeller** or **Reject**, and add a comment if
-   you like. Items include changed cells, inserted or deleted rows and columns, and added or renamed sheets.
-5. When every item is decided, click **Go to sign-off**, then **Sign and export**. **Verify signature** checks
-   the record has not been altered, and **Review package (JSON)** saves it as a file.
+3. Click **Compare versions**. A few seconds later Excel opens your **AFTER** file with the changes coloured in.
+4. Read the colours (the first sheet, **Diff summary**, lists every change with links to the cells):
+
+   | Colour | Meaning |
+   |---|---|
+   | Green | Added: new cells, inserted rows or columns, new sheets |
+   | Yellow | Changed: a note on the cell shows the old value or formula |
+   | Red | Removed: the cell is blank now; a note shows what it held |
+   | Blue | Only the formatting changed |
+   | Lavender | A row that moved |
+
+   Rows, columns and sheets that no longer exist cannot be shown in place (that would shift every formula), so
+   they are listed in red on the **Diff summary** sheet.
+5. To keep the coloured file, use **File, Save As** in Excel. It is a copy: your two original files are never changed.
+
+**Earlier comparisons.** The list under **Recent comparisons** keeps every comparison you made. Click one for a
+small panel with **Open in Excel** or **Open in Google Sheets**. For Google Sheets, the program downloads the file
+and opens a blank sheet; there choose **File, Import, Upload**, pick the downloaded file and **Replace
+spreadsheet**. That upload is the only step that sends anything to Google. A comparison made before this version
+asks you once for the two original files.
 
 ## When you are done
 
@@ -35,9 +50,10 @@ Close the black window. That stops the program.
 
 ## Where your reviews are kept
 
-In your own user folder: `%LOCALAPPDATA%\yoraito-model-diff\reviews.db` (paste that into the File Explorer
-address bar). It contains your comparison results and decisions, so treat it as confidential. To remove
-everything, delete the `.exe` and that folder.
+In your own user folder: `%LOCALAPPDATA%\yoraito-model-diff` (paste that into the File Explorer address bar).
+It holds `reviews.db` (your comparison results) and `review_files\` (a private copy of each pair of files, so a
+past comparison can be reopened in Excel). Treat the folder as confidential. To remove everything, delete the
+`.exe` and that folder.
 
 ## If something goes wrong
 
@@ -47,6 +63,8 @@ everything, delete the `.exe` and that folder.
 | The black window says it is already running | It is. The program opened your browser on the running copy. |
 | The usual address is busy | The program picks the next free one and shows it in the black window. |
 | Your antivirus blocks or deletes the file | New, unsigned programs are sometimes flagged by mistake. Check the file (below) and ask your IT team to allow it. |
+| Excel did not open after Compare | The screen shows where the coloured file was saved: open it from there. A program that opens `.xlsx` files (Excel) must be installed. |
+| It says "older than this page" or "Not Found" | An older copy is still running. Close its black window and start the program again. |
 | The program closes with an error message | Take a screenshot of the message and [open an issue](https://github.com/YoraitoAI/yoraito-model-diff/issues). |
 
 **Check your download.** Each release also has a `.sha256` file. In PowerShell, run
@@ -59,3 +77,7 @@ that file. They should match.
 - AI summaries and private Google Sheets are not in this download (they need extra components). AI is off by
   default in any case, and comparing two files never needs it.
 - It compares two saved files. It does not watch a live sheet and does not edit your workbook.
+- The coloured Excel is a rebuilt copy of the **AFTER** file: charts, pictures, pivot tables and macros are not
+  kept in it, and formula results are recalculated when Excel opens it. Your original files keep everything.
+- The review, sign-off and signed-report workflow is no longer in the web screens. It is still available from
+  the command line (`yoraito-model-diff review ...`) for developers.
