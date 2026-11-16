@@ -105,6 +105,7 @@ export default function ComparePanel({ target, onClose }: Props) {
         <button className="modal-close" onClick={onClose} aria-label="Close">
           ×
         </button>
+        <div className="modal-title">Open this comparison</div>
         <div className="modal-files">
           {target.nameA} → {target.nameB}
         </div>

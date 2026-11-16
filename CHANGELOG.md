@@ -6,6 +6,27 @@ All notable changes. This project is a pre-1.0 preview; the result schema is ver
 ## Unreleased (0.1.0 preview)
 
 ### Added
+- **New look:** a dark, collapsible sidebar (Compare, Activity Log, and the "Local Processing" note) and redesigned
+  pages, in a quiet frosted-glass style. Brand colour (Yoraito indigo `#4361ee` on deep navy `#1a1a2e`, as on the website)
+  covers about a quarter of the screen (the sidebar, the main action, small accents); everything else is neutral, and
+  the added / modified / deleted colours appear only as small icons and dots (non-brand colour on screen fell from
+  about 2% to 0.1%). The Activity Log table scrolls sideways inside its card with the Actions column pinned at the right
+  edge, and the row menu is drawn above the table so it is never clipped. The web UI stylesheet was rewritten; styles
+  of the removed review screens are gone.
+- **Activity Log tab** (own page): every comparison, with a file-name search, quick filters with counts (All,
+  Completed, With Changes, No Changes, Archived), a Filters menu (with a date range), a Result column ("7 Changes",
+  "No Changes"), date sorting, paging, row selection with bulk Archive / Delete, **Open**, and a three-dot menu:
+  **Open Comparison**, **Download Files** (zip of the two originals and the highlighted workbook), **Archive** and
+  **Delete** (removes the saved file copies too; a signed-off one needs a second confirmation). API:
+  `POST /api/review/{id}/archive|unarchive|delete`, `GET /api/review/{id}/download`; the list now carries
+  `archived` and `total_changes`. Both are kept in small separate tables, so existing databases are untouched.
+- **Compare page:** **Comparison Preview** (top five items: sheet, location, details, type), **Change Summary**
+  (Added / Modified / Deleted / Sheets Changed; the three counts add up to Total Changes), "completed in N seconds",
+  **New Comparison**, **Download Report (Excel)**, **Full Report** (opens it in Excel), **Clear** on each file box
+  (instead of Replace) and drag-and-drop of files.
+- **Deleted content is now visible in red in the Excel file:** deleted rows in a marked block under the sheet's data
+  (old row number alongside), deleted columns to its right, and a removed sheet as a red "Removed - name" tab.
+  Nothing existing moves and no formula changes. Previously these were only listed on the Diff summary sheet.
 - **Desktop app (Electron), in `desktop/`:** the web app in its own window, with an NSIS installer (per-user, no
   administrator rights) built by `desktop/build_desktop.py`. It runs the existing engine as a one-folder PyInstaller
   backend on `127.0.0.1`, keeps its data in `%LOCALAPPDATA%\Yoraito\` (copying earlier history from the one-file

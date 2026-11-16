@@ -81,7 +81,7 @@ yoraito-model-diff a.xlsx b.xlsx --format pdf --out diff.pdf
 yoraito-model-diff a.xlsx b.xlsx --format excel --out changes.xlsx
 ```
 
-In the web app, **Compare versions** opens that file in Excel straight away; save it from Excel with File > Save As.
+In the web app, **Compare Versions** opens that file in Excel straight away; save it from Excel with File > Save As.
 Clicking an earlier comparison in the list opens a small panel with two choices, **Open in Excel** and **Open in
 Google Sheets** (Sheets cannot read a file from your computer by itself, so this downloads it and opens Sheets to
 import it: File > Import > Upload; that import is the only step that sends the file to Google). Each comparison keeps

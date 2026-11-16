@@ -1,7 +1,7 @@
 {
   "name": "yoraito-desktop",
   "productName": "Yoraito",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Yoraito desktop app: compare two Excel versions on your own computer.",
   "main": "main.js",
   "private": true,

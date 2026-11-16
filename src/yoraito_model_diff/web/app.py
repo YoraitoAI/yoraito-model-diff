@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -439,6 +440,73 @@ def api_review_redline(review_id: str):
         raise
     return FileResponse(str(out), media_type=XLSX_MIME, filename=f"changes-{review_id}.xlsx",
                         background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True))
+
+
+def _safe_zip_name(prefix: str, name: str) -> str:
+    """A file name that is safe inside a zip, whatever the uploaded name looked like."""
+    base = re.sub(r"[^\w.\- ()]", "_", Path(name or "file").name)[:120] or "file"
+    return f"{prefix} - {base}"
+
+
+@app.get("/api/review/{review_id}/download")
+def api_review_download(review_id: str):
+    """A zip with the two original files and the highlighted workbook, all from this computer's kept copies."""
+    files = _kept_files(review_id)
+    store = _review_store()
+    try:
+        report, _status = store.get_review(review_id)
+    finally:
+        store.close()
+    workdir = Path(tempfile.mkdtemp(prefix="yoraito-"))
+    try:
+        redline = workdir / "changes.xlsx"
+        write_redline(files[0], files[1], redline, review=report,
+                      name_a=report.files.a.name, name_b=report.files.b.name)
+        archive = workdir / "files.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(files[0], _safe_zip_name("before", report.files.a.name))
+            z.write(files[1], _safe_zip_name("after", report.files.b.name))
+            z.write(redline, "changes (differences highlighted).xlsx")
+    except BaseException:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    return FileResponse(str(archive), media_type="application/zip", filename=f"comparison-{review_id}.zip",
+                        background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True))
+
+
+class DeleteBody(BaseModel):
+    force: bool = False
+
+
+@app.post("/api/review/{review_id}/archive")
+def api_review_archive(review_id: str):
+    store = _review_store()
+    try:
+        store.set_archived(review_id, True)
+    finally:
+        store.close()
+    return JSONResponse(content={"ok": True})
+
+
+@app.post("/api/review/{review_id}/unarchive")
+def api_review_unarchive(review_id: str):
+    store = _review_store()
+    try:
+        store.set_archived(review_id, False)
+    finally:
+        store.close()
+    return JSONResponse(content={"ok": True})
+
+
+@app.post("/api/review/{review_id}/delete")
+def api_review_delete(review_id: str, body: DeleteBody | None = None):
+    """Permanently remove a comparison and its kept files (a signed-off one only with ``force``)."""
+    store = _review_store()
+    try:
+        store.delete_review(review_id, force=bool(body and body.force))
+    finally:
+        store.close()
+    return JSONResponse(content={"ok": True})
 
 
 @app.post("/api/review/{review_id}/redline/open")

@@ -74,7 +74,8 @@ def build_backend() -> None:
 def build_installer() -> Path:
     if not (DESKTOP / "node_modules" / "electron-builder").exists():
         run([NPM, "ci"], DESKTOP)
-    shutil.rmtree(RELEASE, ignore_errors=True)
+    # Clear only the temporary unpacked app; earlier installers, checksums and zips in release/ are kept.
+    shutil.rmtree(RELEASE / "win-unpacked", ignore_errors=True)
     run([NPX, "electron-builder", "--win", "nsis", "--x64", "--publish", "never"], DESKTOP)
     version = json.loads((DESKTOP / "package.json").read_text(encoding="utf-8"))["version"]
     installer = RELEASE / f"Yoraito-Setup-{version}.exe"
@@ -105,6 +106,17 @@ def write_docs(installer: Path, checksum: str) -> None:
 * SHA-256: `{checksum}`
 * Not code-signed yet: Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 
+## What's new in this version
+* **New look:** a quieter frosted-glass style with Yoraito brand colour kept to the sidebar and key actions; dark
+  collapsible sidebar with Compare and Activity Log. The Activity Log table scrolls sideways with Actions pinned.
+* **Activity Log** tab with its own page: search by file name, quick filters with counts (All, Completed, With Changes,
+  No Changes, Archived), a Filters menu, a Result column, sorting, paging, row selection, and a three-dot menu per row
+  (Open Comparison, Download Files, Archive, Delete).
+* **Comparison Preview** (top 5 changes with sheet names) and **Change Summary** (Added / Modified / Deleted / Sheets
+  Changed) under the Compare button, plus **New Comparison**, **Download Report (Excel)** and **Clear** on each file box.
+* **Deleted rows, columns and sheets are now shown in red in the Excel file** (rows in a marked block under the data,
+  columns to its right, a removed sheet as a red "Removed - name" tab) instead of only being listed on the summary sheet.
+
 ## What it does
 Compare two versions of an Excel financial model. The new file opens in Excel with the changes coloured in
 (green added, amber changed, red removed) and a "Diff summary" sheet listing every change. Earlier comparisons
@@ -126,7 +138,7 @@ History from the earlier one-file program (`%LOCALAPPDATA%\\yoraito-model-diff\\
 1. Double-click `{installer.name}`. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 2. Follow the wizard. No administrator rights are needed; it installs for your user only.
 3. Open **Yoraito** from the Start menu or the desktop shortcut.
-4. Choose the earlier version (BEFORE) and the new version (AFTER), then click **Compare versions**.
+4. Choose the earlier version (BEFORE) and the new version (AFTER), then click **Compare Versions**.
 
 Verify the download (PowerShell): `Get-FileHash .\\{installer.name} -Algorithm SHA256` must equal `{checksum}`.
 

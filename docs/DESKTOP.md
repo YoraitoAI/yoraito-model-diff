@@ -5,12 +5,12 @@ shows the same screens, and never needs a browser or an internet connection to c
 
 ## For users
 
-**Install:** double-click `Yoraito-Setup-1.0.0.exe`, follow the wizard (no administrator rights needed), and open
+**Install:** double-click `Yoraito-Setup-1.1.0.exe`, follow the wizard (no administrator rights needed), and open
 Yoraito from the Start menu. Windows may say "Windows protected your PC" because the installer is not code-signed
 yet: click **More info**, then **Run anyway**.
 
-**Use:** choose the old file and the new file, click **Compare versions**. The new file opens in Excel with the
-changes coloured in. Earlier comparisons stay in the list after you close and reopen Yoraito.
+**Use:** choose the old file and the new file, click **Compare Versions**. The new file opens in Excel with the
+changes coloured in. Earlier comparisons stay in the **Activity Log** tab after you close and reopen Yoraito.
 
 **Your data** is in `%LOCALAPPDATA%\Yoraito\` (paste that into the Explorer address bar):
 

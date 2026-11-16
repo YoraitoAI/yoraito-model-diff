@@ -41,6 +41,12 @@ class FilesNotKept(ReviewError):
     code = "files_not_kept"
 
 
+class ReviewSigned(ReviewError):
+    """A signed-off review is a record: deleting it needs an explicit confirmation (``force``)."""
+
+    code = "signed_off"
+
+
 def default_db_path() -> str:
     return os.environ.get("YORAITO_REVIEW_DB", "reviews.db")
 
@@ -66,6 +72,16 @@ def save_review_files(review_id: str, path_a: str | Path, path_b: str | Path) ->
             shutil.copyfile(src, dest / f"{stem}{src.suffix.lower()}")
     except OSError:
         pass
+
+
+def delete_review_files(review_id: str) -> None:
+    """Remove the kept copies of a review's files (only ever the one folder named by a validated id)."""
+    if not _REVIEW_ID.match(review_id):
+        return
+    base = review_files_dir().resolve()
+    folder = (base / review_id).resolve()
+    if folder.parent == base and folder.is_dir():
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def find_review_files(review_id: str) -> tuple[Path, Path] | None:
@@ -117,6 +133,21 @@ class ReviewStore:
                 value VARCHAR NOT NULL
             )
         """)
+        # Archived reviews are only hidden from the default list. A separate table (rather than a new column)
+        # leaves the reviews table, its inserts and the export packages exactly as they were.
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS archived_reviews (
+                review_id VARCHAR PRIMARY KEY,
+                archived_at VARCHAR NOT NULL
+            )
+        """)
+        # The number of changes of each review, so the Activity log can show it without opening every report.
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS review_meta (
+                review_id VARCHAR PRIMARY KEY,
+                total_changes INTEGER NOT NULL
+            )
+        """)
 
     def close(self):
         self._conn.close()
@@ -129,14 +160,52 @@ class ReviewStore:
             "INSERT INTO reviews VALUES (?, ?, 'open', ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)",
             [review_id, datetime.now(), report.files.a.name, report.files.a.sha256,
              report.files.b.name, report.files.b.sha256, report.model_dump_json()])
+        self._conn.execute("INSERT OR REPLACE INTO review_meta VALUES (?, ?)",
+                           [review_id, int(report.summary.total_changes)])
         return review_id
 
     def list_reviews(self) -> list[dict]:
         rows = self._conn.execute(
-            "SELECT review_id, created_at, status, file_a, file_b FROM reviews ORDER BY created_at"
+            "SELECT r.review_id, r.created_at, r.status, r.file_a, r.file_b, a.review_id IS NOT NULL, m.total_changes "
+            "FROM reviews r LEFT JOIN archived_reviews a ON a.review_id = r.review_id "
+            "LEFT JOIN review_meta m ON m.review_id = r.review_id ORDER BY r.created_at"
         ).fetchall()
-        return [{"review_id": r[0], "created_at": str(r[1]), "status": r[2],
-                 "file_a": r[3], "file_b": r[4]} for r in rows]
+        return [{"review_id": r[0], "created_at": str(r[1]), "status": r[2], "file_a": r[3], "file_b": r[4],
+                 "archived": bool(r[5]),
+                 "total_changes": r[6] if r[6] is not None else self._backfill_total(r[0])} for r in rows]
+
+    def _backfill_total(self, review_id: str) -> int:
+        """A review made before the count was kept: read it from the stored report once, and remember it."""
+        row = self._conn.execute("SELECT report_json FROM reviews WHERE review_id = ?", [review_id]).fetchone()
+        try:
+            total = int(json.loads(row[0]).get("summary", {}).get("total_changes", 0)) if row else 0
+        except (ValueError, TypeError):
+            total = 0
+        self._conn.execute("INSERT OR REPLACE INTO review_meta VALUES (?, ?)", [review_id, total])
+        return total
+
+    def _require(self, review_id: str) -> str:
+        row = self._conn.execute("SELECT status FROM reviews WHERE review_id = ?", [review_id]).fetchone()
+        if row is None:
+            raise ReviewError(f"Unknown review: {review_id}")
+        return row[0]
+
+    def set_archived(self, review_id: str, archived: bool) -> None:
+        """Hide a review from the default list (or bring it back). Nothing is deleted."""
+        self._require(review_id)
+        if archived:
+            self._conn.execute("INSERT OR REPLACE INTO archived_reviews VALUES (?, ?)",
+                               [review_id, datetime.now().isoformat()])
+        else:
+            self._conn.execute("DELETE FROM archived_reviews WHERE review_id = ?", [review_id])
+
+    def delete_review(self, review_id: str, force: bool = False) -> None:
+        """Permanently remove a review, its decisions and its kept files. A signed-off one needs ``force``."""
+        if self._require(review_id) == "signed_off" and not force:
+            raise ReviewSigned(f"Review {review_id} is signed off. Deleting it removes the signed record.")
+        for table in ("decisions", "signing_keys", "archived_reviews", "review_meta", "reviews"):
+            self._conn.execute(f"DELETE FROM {table} WHERE review_id = ?", [review_id])
+        delete_review_files(review_id)
 
     def decide(self, review_id: str, target: str, choice: str, comment: str = "",
                reviewer: str = "user") -> None:

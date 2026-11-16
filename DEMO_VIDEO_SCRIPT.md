@@ -36,7 +36,7 @@ files are never uploaded."
 ## Scene 3: Compare (0:30 - 0:50)
 
 **Visual**: Click the BEFORE card and choose the approved file. Click the AFTER card and choose the new file.
-Click **Compare versions**. The status line reads "N changes found. Opened in Excel."
+Click **Compare Versions**. The status line reads "N changes found. Opened in Excel."
 
 **Voiceover**: "Choose the version you approved, then the new version, and click Compare. A few seconds later
 Excel opens with the new file."
@@ -61,13 +61,14 @@ there in red."
 
 ## Scene 5: Keep It, or Come Back Later (1:15 - 1:30)
 
-**Visual**: In Excel choose File, Save As. Back in the browser, show **Recent comparisons**, click a row, and show
-the two buttons **Open in Excel** and **Open in Google Sheets**.
+**Visual**: In Excel choose File, Save As. Back in the app, click **Activity Log** in the sidebar, click **Open** on a
+row, and show the two buttons **Open in Excel** and **Open in Google Sheets**. Show the three dots (Archive, Delete,
+Download files).
 
 **Voiceover**: "Save it from Excel like any other file. Every comparison is kept in the list, and one click opens
 it again, in Excel or in Google Sheets."
 
-**Text overlay**: "Save from Excel · Recent comparisons · Open in Excel or Google Sheets"
+**Text overlay**: "Save from Excel · Activity Log · Open in Excel or Google Sheets"
 
 Note for the editor: do not claim Google Sheets opens by itself. If shown, show the import step (File, Import,
 Upload), because Google cannot read a file from the computer on its own.

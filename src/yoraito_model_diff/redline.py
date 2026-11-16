@@ -11,8 +11,10 @@ The output is a copy of file B (the new version) in which
 plus a first sheet, "Diff summary", that lists every change (with links to the cells) and, when the
 file comes from a review, the reviewer's decision on each one.
 
-Things that no longer exist in file B (deleted rows/columns, removed sheets) cannot be painted *in* the
-sheet without shifting every formula, so they are listed in red on the summary sheet instead.
+Things that no longer exist in file B (deleted rows/columns, removed sheets) cannot be put back where they were
+without shifting every row and formula, so they are drawn in red beside the data instead: deleted rows in a marked
+block under the sheet's data (with their old row number), deleted columns to its right, and a removed sheet as a
+red "Removed - <name>" tab. They are listed in red on the summary sheet as well.
 
 Your original files are never modified: this reads them and writes a new file.
 """
@@ -208,6 +210,147 @@ class _Decisions:
         return self._of(self.sheet_group.get((change, sheet))) if self.review else None
 
 
+# ------------------------------------------------------------------------------ deleted content in red
+
+MAX_DELETED_CELLS = 50_000   # cells of deleted rows/columns/sheets drawn into the file (the summary lists all)
+
+
+def _extent(sheet) -> tuple[int, int]:
+    """(last used row, last used column) of a parsed sheet, 0 when it is empty."""
+    rows = [c.rc[0] for c in sheet.cells.values()]
+    cols = [c.rc[1] for c in sheet.cells.values()]
+    return (max(rows), max(cols)) if rows else (0, 0)
+
+
+def _put_old(ws, row: int, col: int, cell) -> None:
+    """Write a cell of the OLD file as plain content: a formula is shown as its text, never evaluated here."""
+    if cell.formula:
+        _put_text(ws, row, col, cell.formula, 1000)
+        return
+    value = cell.value
+    if isinstance(value, str):
+        _put_text(ws, row, col, value, 5000)
+        return
+    try:
+        target = ws.cell(row=row, column=col, value=value)
+        if cell.number_format:
+            target.number_format = cell.number_format
+    except Exception:
+        _put_text(ws, row, col, value, 1000)
+
+
+def _show_deleted(wb: Workbook, diff: DiffResult, model_a: Model, model_b: Model,
+                  renamed_new_to_old: dict[str, str], painter: _Painter, stats: RedlineStats):
+    """Draw what no longer exists in file B, in red, so it can be seen like a removed line in a git diff.
+
+    A deleted row cannot be put back where it was: inserting it would shift every row below it and every
+    formula that points there. So it is drawn in a clearly marked block under the sheet's data, with its old row
+    number; deleted columns go to the right of the data; a removed sheet becomes a red "Removed - <name>" tab.
+    Nothing existing moves, and no formula is changed.
+
+    Returns (anchors, sheet_tabs): where each deleted row/column event (by index) and each removed sheet ended up.
+    """
+    budget = [MAX_DELETED_CELLS]
+    anchors: dict[int, tuple[str, str]] = {}
+    sheet_tabs: dict[str, str] = {}
+    head_font = Font(bold=True, color="9C0006")
+    note_font = Font(italic=True, color="9C0006")
+
+    def room(n: int) -> bool:
+        if budget[0] < n:
+            note = "Some deleted content is not drawn in the file (it is very large); the summary sheet lists it."
+            if note not in stats.notes:
+                stats.notes.append(note)
+            return False
+        budget[0] -= n
+        return True
+
+    rows_by_sheet: dict[str, list[tuple[int, Any]]] = {}
+    cols_by_sheet: dict[str, list[tuple[int, Any]]] = {}
+    for i, ev in enumerate(diff.structure):
+        if ev.blank or ev.kind not in ("row_deleted", "column_deleted"):
+            continue
+        (rows_by_sheet if ev.kind == "row_deleted" else cols_by_sheet).setdefault(ev.sheet, []).append((i, ev))
+
+    for sheet_name, events in rows_by_sheet.items():
+        old = renamed_new_to_old.get(sheet_name, sheet_name)
+        if sheet_name not in wb.sheetnames or sheet_name not in model_b.sheets or old not in model_a.sheets:
+            continue
+        owner = {r: i for i, ev in events for r in range(ev.index, ev.index + ev.count)}
+        lines: dict[int, list] = {}
+        for c in model_a.sheets[old].cells.values():
+            if c.rc[0] in owner:
+                lines.setdefault(c.rc[0], []).append(c)
+        if not lines:
+            continue
+        ws = wb[sheet_name]
+        last_row, last_col = _extent(model_b.sheets[sheet_name])
+        label_col = max(last_col, max(c.rc[1] for cs in lines.values() for c in cs)) + 2
+        head = last_row + 2
+        _put_text(ws, head, 1, "DELETED ROWS (not in the new file; old row number at the right)", 300)
+        ws.cell(row=head, column=1).font = head_font
+        ws.cell(row=head, column=1).fill = _fill(REMOVED)
+        row = head + 1
+        for old_row in sorted(lines):
+            if not room(len(lines[old_row])):
+                break
+            for c in sorted(lines[old_row], key=lambda c: c.rc[1]):
+                painter.paint(sheet_name, row, c.rc[1], REMOVED, "removed")
+                _put_old(ws, row, c.rc[1], c)
+            _put_text(ws, row, label_col, f"Deleted (was row {old_row})", 60)
+            ws.cell(row=row, column=label_col).font = note_font
+            anchors.setdefault(owner[old_row], (sheet_name, f"A{row}"))
+            row += 1
+
+    for sheet_name, events in cols_by_sheet.items():
+        old = renamed_new_to_old.get(sheet_name, sheet_name)
+        if sheet_name not in wb.sheetnames or sheet_name not in model_b.sheets or old not in model_a.sheets:
+            continue
+        owner = {c: i for i, ev in events for c in range(ev.index, ev.index + ev.count)}
+        lines = {}
+        for c in model_a.sheets[old].cells.values():
+            if c.rc[1] in owner:
+                lines.setdefault(c.rc[1], []).append(c)
+        if not lines:
+            continue
+        ws = wb[sheet_name]
+        align = diff.alignments.get(old)
+        _last_row, last_col = _extent(model_b.sheets[sheet_name])
+        _put_text(ws, 1, last_col + 1, "DELETED COLUMNS (old file) >", 60)
+        ws.cell(row=1, column=last_col + 1).font = head_font
+        ws.cell(row=1, column=last_col + 1).fill = _fill(REMOVED)
+        target = last_col + 2
+        for old_col in sorted(lines):
+            letter = get_column_letter(old_col)
+            drawn = False
+            for c in sorted(lines[old_col], key=lambda c: c.rc[0]):
+                row = align.rows.to_b(c.rc[0]) if align else c.rc[0]
+                if row is None or row < 2 or not room(1):   # row 1 holds the marker above
+                    continue
+                painter.paint(sheet_name, row, target, REMOVED, "removed", f"Deleted column {letter}")
+                _put_old(ws, row, target, c)
+                drawn = True
+                anchors.setdefault(owner[old_col], (sheet_name, f"{get_column_letter(target)}{row}"))
+            if drawn:
+                target += 1
+
+    for name in diff.sheets_removed:
+        sheet = model_a.sheets[name]
+        if not sheet.cells or not room(len(sheet.cells)):
+            continue
+        title, n = f"Removed - {name}"[:31], 2
+        while title in wb.sheetnames:
+            title = f"Removed - {name}"[:27] + f" ({n})"
+            n += 1
+        ws = wb.create_sheet(title)
+        ws.sheet_properties.tabColor = REMOVED
+        for c in sheet.cells.values():
+            painter.paint(title, c.rc[0], c.rc[1], REMOVED, "removed")
+            _put_old(ws, c.rc[0], c.rc[1], c)
+        sheet_tabs[name] = title
+    return anchors, sheet_tabs
+
+
 # --------------------------------------------------------------------------------------------- main
 
 def write_redline(path_a: str | Path, path_b: str | Path, out_path: str | Path, *,
@@ -226,12 +369,14 @@ def write_redline(path_a: str | Path, path_b: str | Path, out_path: str | Path, 
     entries: list[dict] = []   # rows of the summary sheet
 
     def add(sheet: str, ref: str | None, what: str, before: str, after: str, color: str,
-            decision: Decision | None, label: str | None = None) -> None:
-        """``ref`` is where the entry lives in file B (a link target); ``label`` is the address to show."""
+            decision: Decision | None, label: str | None = None, link_sheet: str | None = None) -> None:
+        """``ref`` is where the entry lives in the output (a link target, on ``link_sheet`` if that differs from
+        ``sheet``); ``label`` is the address to show."""
         entries.append(dict(sheet=sheet, ref=ref, cell=label or ref, what=what, before=before, after=after,
-                            color=color, decision=decision))
+                            color=color, decision=decision, link_sheet=link_sheet))
 
     renamed_new_to_old = {new: old for old, new in diff.sheets_renamed}
+    deleted_at, removed_tabs = _show_deleted(wb, diff, model_a, model_b, renamed_new_to_old, painter, stats)
 
     # -- sheets added / renamed / removed
     for name in diff.sheets_added:
@@ -246,9 +391,12 @@ def write_redline(path_a: str | Path, path_b: str | Path, out_path: str | Path, 
             wb[new].sheet_properties.tabColor = CHANGED
         add(new, "A1", "Sheet renamed", old, new, CHANGED, decisions.for_sheet("renamed", new))
     for name in diff.sheets_removed:
-        add(name, None, "Sheet removed", f"{len(model_a.sheets[name].cells)} cells", "(not in the new file)",
-            REMOVED, decisions.for_sheet("removed", name))
-        stats.listed_only += 1
+        tab = removed_tabs.get(name)
+        add(name, "A1" if tab else None, "Sheet removed", f"{len(model_a.sheets[name].cells)} cells",
+            f"(not in the new file; shown in red on the tab '{tab}')" if tab else "(not in the new file)",
+            REMOVED, decisions.for_sheet("removed", name), link_sheet=tab)
+        if not tab:
+            stats.listed_only += 1
 
     # -- rows / columns inserted or moved: tint the cells of file B that sit in them (one pass per sheet)
     row_tint: dict[str, dict[int, tuple[str, str]]] = {}
@@ -269,11 +417,14 @@ def write_redline(path_a: str | Path, path_b: str | Path, out_path: str | Path, 
                 src = _range_text(ev.kind, ev.from_index or ev.index, ev.count).split(" ", 1)[1]
                 add(ev.sheet, None, f"{what} moved", f"from {src}", f"to {what.split(' ', 1)[1]}", MOVED,
                     decisions.for_event(i))
-        else:  # deleted: not in file B, so listed only
-            add(ev.sheet, None, f"{what} deleted",
-                _preview_text(ev.preview, ev.affected_cells) if ev.preview else "(blank)", "", REMOVED,
-                decisions.for_event(i))
-            stats.listed_only += 1
+        else:  # deleted: not in file B; drawn in red under/beside the sheet's data when it has content
+            where = deleted_at.get(i)
+            add(ev.sheet, where[1] if where else None, f"{what} deleted",
+                _preview_text(ev.preview, ev.affected_cells) if ev.preview else "(blank)",
+                "(shown in red at the " + ("bottom" if ev.kind.startswith("row") else "right") + " of the sheet)"
+                if where else "", REMOVED, decisions.for_event(i))
+            if not where:
+                stats.listed_only += 1
     for sheet_name in set(row_tint) | set(col_tint):
         if sheet_name not in model_b.sheets:
             continue
@@ -345,8 +496,9 @@ def _write_summary(wb: Workbook, entries: list[dict], stats: RedlineStats, diff:
                 f"{diff.cells_format_changed} format · {len(diff.structure)} row/column changes · "
                 f"{len(diff.sheets_added) + len(diff.sheets_removed) + len(diff.sheets_renamed)} sheet changes")
     ws["A5"] = ("This is a copy of the NEW file with the differences coloured in; your original files are untouched. "
-                "Hover over a coloured cell to see what it was. Deleted rows/columns and removed sheets no longer "
-                "exist in the new file, so they are listed here in red.")
+                "Hover over a coloured cell to see what it was. Deleted rows are drawn in red under the sheet's data "
+                "(with their old row number), deleted columns to its right, and a removed sheet is kept as a red "
+                "'Removed - ...' tab; nothing above them moves, so no formula changes. Each is also listed here in red.")
     ws["A5"].alignment = Alignment(wrap_text=True, vertical="top")
     ws.merge_cells("A5:G5")
     ws.row_dimensions[5].height = 48
@@ -369,10 +521,13 @@ def _write_summary(wb: Workbook, entries: list[dict], stats: RedlineStats, diff:
         _put_text(ws, r, 1, e["sheet"], 80)
         if e["cell"]:
             _put_text(ws, r, 2, e["cell"], 40)
-        if e["ref"] and e["sheet"] in wb.sheetnames:
+        target_sheet = e.get("link_sheet") or e["sheet"]
+        if e["ref"] and target_sheet in wb.sheetnames:
             c = ws.cell(row=r, column=2)
+            if not c.value:   # a removed sheet has no cell address of its own: show where the link goes
+                _put_text(ws, r, 2, e["ref"], 40)
             c.hyperlink = Hyperlink(ref=c.coordinate, display=c.value,
-                                    location="'" + e["sheet"].replace("'", "''") + "'!" + e["ref"])
+                                    location="'" + target_sheet.replace("'", "''") + "'!" + e["ref"])
             c.font = link_font
         _put_text(ws, r, 3, e["what"], 120)
         _put_text(ws, r, 4, e["before"])

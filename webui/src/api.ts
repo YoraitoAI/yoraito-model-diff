@@ -105,6 +105,13 @@ export interface DiffReport {
     total_changes: number;
     high_impact: number;
     checks_failed: number;
+    cells_changed?: number;
+    cells_added?: number;
+    cells_removed?: number;
+    cells_format_changed?: number;
+    sheets_added?: number;
+    sheets_removed?: number;
+    sheets_renamed?: number;
   };
   sheets: { added: string[]; removed: string[]; renamed: { old: string; new: string }[]; unchanged: string[] };
   changes: Change[];
@@ -124,6 +131,8 @@ export interface ReviewListItem {
   status: string;
   file_a: string;
   file_b: string;
+  archived: boolean;
+  total_changes: number;
 }
 
 /** An error from the server: `code` is its stable machine-readable reason (e.g. "files_not_kept"). */
@@ -170,6 +179,34 @@ export async function downloadRedline(reviewId: string): Promise<void> {
   const a = document.createElement("a");
   a.href = url;
   a.download = `changes-${reviewId}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Hide a comparison from the default list of the Activity log (nothing is deleted). */
+export function setArchived(reviewId: string, archived: boolean): Promise<{ ok: boolean }> {
+  return api(`/api/review/${reviewId}/${archived ? "archive" : "unarchive"}`, { method: "POST" });
+}
+
+/** Permanently remove a comparison and its saved copies of the files. `force` is needed for a signed-off one. */
+export function deleteReview(reviewId: string, force = false): Promise<{ ok: boolean }> {
+  return api(`/api/review/${reviewId}/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ force }),
+  });
+}
+
+/** A zip with the two original files and the highlighted workbook, saved through the browser's download. */
+export async function downloadReviewFiles(reviewId: string): Promise<void> {
+  const res = await fetch(`/api/review/${reviewId}/download`);
+  if (!res.ok) throw await failure(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `comparison-${reviewId}.zip`;
   document.body.appendChild(a);
   a.click();
   a.remove();
