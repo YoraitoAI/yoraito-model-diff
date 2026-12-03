@@ -1,0 +1,27 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+dist/
+build/
+*.spec
+*.egg-info/
+.venv/
+node_modules/
+.DS_Store
+*.duckdb
+.env
+!src/yoraito_model_diff/web/static/dist/
+
+# Review store: signed reviews and decisions about real financial models. Never commit these.
+reviews.db
+reviews.db.wal
+review_files/
+*.db
+*.db.wal
+
+# Desktop app (Electron): build outputs and the build venv
+.venv-desktop/
+release/
+desktop/node_modules/
+desktop/stage/

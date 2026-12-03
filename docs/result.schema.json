@@ -1,0 +1,1161 @@
+{
+  "$defs": {
+    "Change": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Stable within one result: c1, c2, ... in sorted order.",
+          "title": "Id",
+          "type": "string"
+        },
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "cell": {
+          "description": "A1 address.",
+          "title": "Cell",
+          "type": "string"
+        },
+        "row": {
+          "title": "Row",
+          "type": "integer"
+        },
+        "col": {
+          "title": "Col",
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "added",
+            "removed",
+            "changed",
+            "format_changed"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why the cell is in the result, in one word.",
+          "enum": [
+            "value_changed",
+            "formula_changed",
+            "formula_and_value",
+            "format_only",
+            "cell_added",
+            "cell_removed"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "severity": {
+          "default": "low",
+          "description": "high: 10+ cells depend on it; medium: some do; low: none.",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "impact_count": {
+          "default": 0,
+          "description": "Cells downstream that read this one (file B).",
+          "title": "Impact Count",
+          "type": "integer"
+        },
+        "old_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Value"
+        },
+        "new_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Value"
+        },
+        "old_formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Formula"
+        },
+        "new_formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Formula"
+        },
+        "old_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Format"
+        },
+        "new_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Format"
+        },
+        "old_cell": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Address in A, when the cell moved (rows/columns inserted).",
+          "title": "Old Cell"
+        }
+      },
+      "required": [
+        "id",
+        "sheet",
+        "cell",
+        "row",
+        "col",
+        "type",
+        "reason"
+      ],
+      "title": "Change",
+      "type": "object"
+    },
+    "ChangeGroup": {
+      "additionalProperties": false,
+      "description": "Changes that belong together for review: one row with several edits, or one structural event.",
+      "properties": {
+        "id": {
+          "description": "Stable within one result: g1, g2, ...",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "row",
+            "single",
+            "event",
+            "sheet"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "label": {
+          "description": "What the group is, in one line ('Row 5', 'B7', 'Rows 10-12 inserted', \"Sheet 'Scenarios' added\").",
+          "title": "Label",
+          "type": "string"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Row number / column letter when kind is row.",
+          "title": "Index"
+        },
+        "change_ids": {
+          "default": [],
+          "description": "Change ids in this group (empty for an event group).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Change Ids",
+          "type": "array"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "0-based position in 'structure' for an event group.",
+          "title": "Event"
+        },
+        "sheet_change": {
+          "anyOf": [
+            {
+              "enum": [
+                "added",
+                "removed",
+                "renamed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set for a sheet group: what happened to the whole sheet.",
+          "title": "Sheet Change"
+        },
+        "cells": {
+          "default": 0,
+          "description": "Sheet group: non-empty cells in the sheet that was added or removed.",
+          "title": "Cells",
+          "type": "integer"
+        },
+        "preview": {
+          "default": [],
+          "description": "Sheet group: the first cells of an added or removed sheet, so the reviewer sees what is in it and not only its name.",
+          "items": {
+            "$ref": "#/$defs/PreviewCell"
+          },
+          "title": "Preview",
+          "type": "array"
+        },
+        "severity": {
+          "default": "low",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "sheet",
+        "label"
+      ],
+      "title": "ChangeGroup",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sheet"
+        },
+        "cell": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "description": "One reviewer call on one change or group (``target`` = its id).",
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "choice": {
+          "enum": [
+            "approved",
+            "rejected",
+            "needs_info",
+            "skipped"
+          ],
+          "title": "Choice",
+          "type": "string"
+        },
+        "comment": {
+          "default": "",
+          "title": "Comment",
+          "type": "string"
+        },
+        "reviewer": {
+          "default": "user",
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "at": {
+          "description": "ISO-8601 local time of the decision.",
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "choice",
+        "at"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "FileInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "File name only (never a path).",
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the file bytes (or of the content for Google Sheets).",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "xlsx",
+            "csv",
+            "gsheets"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sheets": {
+          "description": "Number of sheets read.",
+          "title": "Sheets",
+          "type": "integer"
+        },
+        "cells": {
+          "description": "Number of non-empty cells read.",
+          "title": "Cells",
+          "type": "integer"
+        },
+        "formula_cells": {
+          "default": 0,
+          "description": "Number of formula cells.",
+          "title": "Formula Cells",
+          "type": "integer"
+        },
+        "formula_cells_with_values": {
+          "default": 0,
+          "description": "Formula cells that carry a value saved by Excel.",
+          "title": "Formula Cells With Values",
+          "type": "integer"
+        },
+        "saved_values": {
+          "default": "not_needed",
+          "description": "'missing': has formulas but was never calculated in Excel, so values cannot be compared.",
+          "enum": [
+            "not_needed",
+            "complete",
+            "partial",
+            "missing"
+          ],
+          "title": "Saved Values",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "kind",
+        "sheets",
+        "cells"
+      ],
+      "title": "FileInfo",
+      "type": "object"
+    },
+    "Files": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/FileInfo",
+          "description": "The 'before' / approved version."
+        },
+        "b": {
+          "$ref": "#/$defs/FileInfo",
+          "description": "The 'after' / new version."
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "title": "Files",
+      "type": "object"
+    },
+    "Impact": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "direct_dependents": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Direct Dependents",
+          "type": "array"
+        },
+        "all_dependents": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "All Dependents",
+          "type": "array"
+        },
+        "impact_count": {
+          "default": 0,
+          "title": "Impact Count",
+          "type": "integer"
+        },
+        "is_high_impact": {
+          "default": false,
+          "title": "Is High Impact",
+          "type": "boolean"
+        },
+        "impact_chain": {
+          "default": [],
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Impact Chain",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sheet",
+        "cell"
+      ],
+      "title": "Impact",
+      "type": "object"
+    },
+    "NamedRangeChange": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "old_ref": {
+          "title": "Old Ref",
+          "type": "string"
+        },
+        "new_ref": {
+          "title": "New Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "old_ref",
+        "new_ref"
+      ],
+      "title": "NamedRangeChange",
+      "type": "object"
+    },
+    "NamedRangesSection": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Added",
+          "type": "array"
+        },
+        "removed": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Removed",
+          "type": "array"
+        },
+        "changed": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NamedRangeChange"
+          },
+          "title": "Changed",
+          "type": "array"
+        }
+      },
+      "title": "NamedRangesSection",
+      "type": "object"
+    },
+    "PreviewCell": {
+      "additionalProperties": false,
+      "properties": {
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Formula"
+        }
+      },
+      "required": [
+        "cell"
+      ],
+      "title": "PreviewCell",
+      "type": "object"
+    },
+    "RenamedSheet": {
+      "additionalProperties": false,
+      "properties": {
+        "old": {
+          "title": "Old",
+          "type": "string"
+        },
+        "new": {
+          "title": "New",
+          "type": "string"
+        }
+      },
+      "required": [
+        "old",
+        "new"
+      ],
+      "title": "RenamedSheet",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "description": "Review state of this exact result; decisions live in the review store and are merged in.",
+      "properties": {
+        "review_id": {
+          "title": "Review Id",
+          "type": "string"
+        },
+        "status": {
+          "default": "open",
+          "enum": [
+            "open",
+            "reviewed",
+            "signed_off"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "decisions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Decision"
+          },
+          "title": "Decisions",
+          "type": "array"
+        },
+        "signed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed By"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "HMAC-SHA256 over the signed payload (tamper evidence).",
+          "title": "Signature"
+        },
+        "signed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed At"
+        }
+      },
+      "required": [
+        "review_id"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "SheetHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "row_a": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Header row detected in the 'before' sheet (1-based); null when none was found with confidence.",
+          "title": "Row A"
+        },
+        "row_b": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Header row detected in the 'after' sheet.",
+          "title": "Row B"
+        }
+      },
+      "required": [
+        "sheet"
+      ],
+      "title": "SheetHeader",
+      "type": "object"
+    },
+    "SheetsSection": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Added",
+          "type": "array"
+        },
+        "removed": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Removed",
+          "type": "array"
+        },
+        "renamed": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RenamedSheet"
+          },
+          "title": "Renamed",
+          "type": "array"
+        },
+        "unchanged": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Unchanged",
+          "type": "array"
+        }
+      },
+      "title": "SheetsSection",
+      "type": "object"
+    },
+    "StructuralChange": {
+      "additionalProperties": false,
+      "description": "Rows or columns inserted, deleted or moved: reported once, not as a change per cell.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "row_inserted",
+            "row_deleted",
+            "row_moved",
+            "column_inserted",
+            "column_deleted",
+            "column_moved"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "index": {
+          "description": "Row number / column letter: in B for inserted and moved, in A for deleted.",
+          "title": "Index",
+          "type": "string"
+        },
+        "from_index": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Moved only: where it was in A.",
+          "title": "From Index"
+        },
+        "count": {
+          "default": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "affected_cells": {
+          "default": 0,
+          "description": "Non-empty cells in the affected rows/columns.",
+          "title": "Affected Cells",
+          "type": "integer"
+        },
+        "blank": {
+          "default": false,
+          "description": "True when the rows/columns held no cells.",
+          "title": "Blank",
+          "type": "boolean"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bounding A1 range of the affected cells.",
+          "title": "Range"
+        },
+        "severity": {
+          "default": "low",
+          "description": "high: 10+ cells affected; medium: some; low: blank lines.",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "preview": {
+          "default": [],
+          "description": "The first few cells, so a reviewer sees what it was.",
+          "items": {
+            "$ref": "#/$defs/PreviewCell"
+          },
+          "title": "Preview",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "sheet",
+        "index"
+      ],
+      "title": "StructuralChange",
+      "type": "object"
+    },
+    "Summary": {
+      "additionalProperties": false,
+      "properties": {
+        "total_changes": {
+          "default": 0,
+          "title": "Total Changes",
+          "type": "integer"
+        },
+        "cells_changed": {
+          "default": 0,
+          "title": "Cells Changed",
+          "type": "integer"
+        },
+        "cells_added": {
+          "default": 0,
+          "title": "Cells Added",
+          "type": "integer"
+        },
+        "cells_removed": {
+          "default": 0,
+          "title": "Cells Removed",
+          "type": "integer"
+        },
+        "cells_format_changed": {
+          "default": 0,
+          "title": "Cells Format Changed",
+          "type": "integer"
+        },
+        "value_effects": {
+          "default": 0,
+          "description": "Formula cells whose value moved without their formula changing.",
+          "title": "Value Effects",
+          "type": "integer"
+        },
+        "high_impact": {
+          "default": 0,
+          "description": "Changes that 10+ downstream cells depend on.",
+          "title": "High Impact",
+          "type": "integer"
+        },
+        "checks_failed": {
+          "default": 0,
+          "description": "Sanity checks that raised something to review.",
+          "title": "Checks Failed",
+          "type": "integer"
+        },
+        "sheets_added": {
+          "default": 0,
+          "title": "Sheets Added",
+          "type": "integer"
+        },
+        "sheets_removed": {
+          "default": 0,
+          "title": "Sheets Removed",
+          "type": "integer"
+        },
+        "sheets_renamed": {
+          "default": 0,
+          "title": "Sheets Renamed",
+          "type": "integer"
+        }
+      },
+      "title": "Summary",
+      "type": "object"
+    },
+    "ValueEffect": {
+      "additionalProperties": false,
+      "description": "A formula cell whose formula did not change but whose saved value did: it moved because\nsomething upstream changed.",
+      "properties": {
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "row": {
+          "title": "Row",
+          "type": "integer"
+        },
+        "col": {
+          "title": "Col",
+          "type": "integer"
+        },
+        "formula": {
+          "title": "Formula",
+          "type": "string"
+        },
+        "old_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Value"
+        },
+        "new_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Value"
+        }
+      },
+      "required": [
+        "sheet",
+        "cell",
+        "row",
+        "col",
+        "formula"
+      ],
+      "title": "ValueEffect",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "engine_version": {
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "files": {
+      "$ref": "#/$defs/Files"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "sheets": {
+      "$ref": "#/$defs/SheetsSection"
+    },
+    "named_ranges": {
+      "$ref": "#/$defs/NamedRangesSection"
+    },
+    "changes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Change"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "structure": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StructuralChange"
+      },
+      "title": "Structure",
+      "type": "array"
+    },
+    "groups": {
+      "default": [],
+      "description": "Changes grouped for review, ranked by severity.",
+      "items": {
+        "$ref": "#/$defs/ChangeGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+    },
+    "value_effects": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ValueEffect"
+      },
+      "title": "Value Effects",
+      "type": "array"
+    },
+    "impact": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Impact"
+      },
+      "title": "Impact",
+      "type": "array"
+    },
+    "checks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "headers": {
+      "default": [],
+      "description": "Header row detected per compared sheet; columns are matched by these headers (forgiving of case, spacing and punctuation). Only sheets with a detected header.",
+      "items": {
+        "$ref": "#/$defs/SheetHeader"
+      },
+      "title": "Headers",
+      "type": "array"
+    },
+    "review": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Review"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Present when the result is under review or signed off."
+    },
+    "warnings": {
+      "default": [],
+      "description": "Plain-language notices about the data or the result.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "engine_version",
+    "files",
+    "summary",
+    "sheets",
+    "named_ranges"
+  ],
+  "title": "yoraito-model-diff result (schema_version 1.0)",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
