@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import functools
 import json
+from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 
 from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.errors import ModelDiffError, internal_error_message, new_reference
@@ -25,7 +27,6 @@ from yoraito_model_diff.result import compare_models, compare_paths
 from yoraito_model_diff.schema import DiffReport
 from yoraito_model_diff.version import VersionHistory, default_db_path, save_version
 
-mcp = MCPServer("yoraito-model-diff")
 log = get_logger("mcp")
 
 
@@ -58,7 +59,6 @@ def _as_json(report: DiffReport, max_changes: int) -> str:
     return report.model_dump_json(indent=2)
 
 
-@mcp.tool()
 @_safe
 def modeldiff_compare(file_a: str, file_b: str, max_changes: int = 200) -> str:
     """Diff two Excel/CSV financial models and return the result (schema in docs/result.schema.json).
@@ -74,7 +74,6 @@ def modeldiff_compare(file_a: str, file_b: str, max_changes: int = 200) -> str:
     return _as_json(compare_paths(file_a, file_b), max_changes)
 
 
-@mcp.tool()
 @_safe
 def modeldiff_summary(file_a: str, file_b: str, ai: bool = False) -> str:
     """Get a summary of changes between two models, optionally with AI explanation.
@@ -94,7 +93,6 @@ def modeldiff_summary(file_a: str, file_b: str, ai: bool = False) -> str:
     return text
 
 
-@mcp.tool()
 @_safe
 def modeldiff_impact(file_a: str, file_b: str, sheet: str, cell: str) -> str:
     """Get impact analysis for a changed cell: which downstream cells are affected (in file B).
@@ -111,7 +109,6 @@ def modeldiff_impact(file_a: str, file_b: str, sheet: str, cell: str) -> str:
     return impact_for_cell(parse_file(file_b), sheet, cell).model_dump_json(indent=2)
 
 
-@mcp.tool()
 @_safe
 def modeldiff_export(file_a: str, file_b: str, format: str = "markdown", output_path: str = "") -> str:
     """Export a diff report.
@@ -134,7 +131,6 @@ def modeldiff_export(file_a: str, file_b: str, format: str = "markdown", output_
     return f"Report written to {output_path}"
 
 
-@mcp.tool()
 @_safe
 def modeldiff_version(file_path: str, message: str = "", author: str = "mcp-agent", branch: str = "main") -> str:
     """Save a version of a model for version history tracking.
@@ -160,7 +156,6 @@ def modeldiff_version(file_path: str, message: str = "", author: str = "mcp-agen
     }, indent=2)
 
 
-@mcp.tool()
 @_safe
 def modeldiff_rollback(file_path: str, version_id: str, branch: str = "main") -> str:
     """Rollback a model's version history to a previous version.
@@ -186,7 +181,6 @@ def modeldiff_rollback(file_path: str, version_id: str, branch: str = "main") ->
     }, indent=2)
 
 
-@mcp.tool()
 @_safe
 def modeldiff_compare_sheets(url_a: str, url_b: str, max_changes: int = 200) -> str:
     """Diff two Google Sheets and return the result.
@@ -204,6 +198,48 @@ def modeldiff_compare_sheets(url_a: str, url_b: str, max_changes: int = 200) -> 
     """
     report = compare_models(parse_google_sheet_from_env(url_a), parse_google_sheet_from_env(url_b))
     return _as_json(report, max_changes)
+
+
+READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+READ_ONLY_WEB = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+WRITE = ToolAnnotations(readOnlyHint=False, openWorldHint=False)
+DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
+
+
+def add_tools(server) -> None:
+    """Add the modeldiff_* tools to an MCPServer or a yoraito-mcp pack server."""
+    server.tool(name="modeldiff_compare", annotations=READ_ONLY)(modeldiff_compare)
+    server.tool(name="modeldiff_summary", annotations=READ_ONLY)(modeldiff_summary)
+    server.tool(name="modeldiff_impact", annotations=READ_ONLY)(modeldiff_impact)
+    server.tool(name="modeldiff_export", annotations=WRITE)(modeldiff_export)
+    server.tool(name="modeldiff_version", annotations=WRITE)(modeldiff_version)
+    server.tool(name="modeldiff_rollback", annotations=DESTRUCTIVE)(modeldiff_rollback)
+    server.tool(name="modeldiff_compare_sheets", annotations=READ_ONLY_WEB)(modeldiff_compare_sheets)
+
+
+def _skill_path() -> Path:
+    """The skill next to the module in a wheel, or in skills/ in a source checkout."""
+    packaged = Path(__file__).with_name("skill.md")
+    if packaged.is_file():
+        return packaged
+    return Path(__file__).resolve().parents[2] / "skills" / "yoraito-model-diff.md"
+
+
+def build_server() -> MCPServer:
+    """A standalone MCP server with the modeldiff_* tools."""
+    server = MCPServer("yoraito-model-diff")
+    add_tools(server)
+    return server
+
+
+def register(server, context) -> None:
+    """yoraito-mcp pack (entry point ``yoraito.mcp_packs: modeldiff``)."""
+    add_tools(server)
+    server.skill(_skill_path())
+
+
+mcp = MCPServer("yoraito-model-diff")
+add_tools(mcp)
 
 
 def main():

@@ -200,6 +200,10 @@ Add to your MCP client config:
 }
 ```
 
+model-diff is also a `yoraito-mcp` pack (`modeldiff`). When `yoraito-mcp` and model-diff are installed in the same
+Python environment, one MCP server serves the same `modeldiff_*` tools next to the other Yoraito tools, with one
+audit log. The standalone `yoraito-model-diff-mcp` command above is unchanged.
+
 ## MCP Tools
 
 | Tool | Description |
