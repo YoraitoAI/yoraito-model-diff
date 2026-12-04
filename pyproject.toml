@@ -24,6 +24,10 @@ yoraito-model-diff = "yoraito_model_diff.cli:main"
 yoraito-model-diff-mcp = "yoraito_model_diff.mcp_server:main"
 yoraito-model-diff-web = "yoraito_model_diff.web.app:main"
 
+# yoraito-mcp finds this pack and serves the modeldiff_* tools next to other Yoraito tools' packs.
+[project.entry-points."yoraito.mcp_packs"]
+modeldiff = "yoraito_model_diff.mcp_server:register"
+
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
 
@@ -41,6 +45,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/yoraito_model_diff"]
+
+# The pack registers this as its skill; it must be in the installed wheel, not only in the checkout.
+[tool.hatch.build.targets.wheel.force-include]
+"skills/yoraito-model-diff.md" = "yoraito_model_diff/skill.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

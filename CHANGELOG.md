@@ -6,6 +6,8 @@ All notable changes. This project is a pre-1.0 preview; the result schema is ver
 ## Unreleased (0.1.0 preview)
 
 ### Added
+- **MCP pack:** model-diff can be served by `yoraito-mcp` as the `modeldiff` pack, next to the other Yoraito tools,
+  with the same seven `modeldiff_*` tools and its skill. The standalone `yoraito-model-diff-mcp` command is unchanged.
 - **New look:** a dark, collapsible sidebar (Compare, Activity Log, and the "Local Processing" note) and redesigned
   pages, in a quiet frosted-glass style. Brand colour (Yoraito indigo `#4361ee` on deep navy `#1a1a2e`, as on the website)
   covers about a quarter of the screen (the sidebar, the main action, small accents); everything else is neutral, and
