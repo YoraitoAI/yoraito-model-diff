@@ -10,6 +10,7 @@ from yoraito_model_diff.mcp_server import add_tools, build_server, register
 
 TOOLS = {
     "modeldiff_compare",
+    "modeldiff_compare_folder",
     "modeldiff_summary",
     "modeldiff_impact",
     "modeldiff_export",
@@ -58,7 +59,7 @@ def test_the_tools_keep_their_names_when_added():
     server = Recorder()
     add_tools(server)
     assert [options["name"] for options, _ in server.tools.values()] == [
-        "modeldiff_compare", "modeldiff_summary", "modeldiff_impact", "modeldiff_export",
+        "modeldiff_compare", "modeldiff_compare_folder", "modeldiff_summary", "modeldiff_impact", "modeldiff_export",
         "modeldiff_version", "modeldiff_rollback", "modeldiff_compare_sheets",
     ]
 
