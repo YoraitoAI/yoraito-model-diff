@@ -77,6 +77,32 @@ def modeldiff_compare(file_a: str, file_b: str, max_changes: int = 200) -> str:
 
 
 @_safe
+def modeldiff_compare_folder(folder: str, max_changes: int = 200) -> str:
+    """Compare the two model files in a folder: the older one is the before, the newer the after.
+
+    This is the easiest form for a person: put the two versions in one folder and name the folder.
+
+    Args:
+        folder: Folder holding exactly two .xlsx or .csv files
+        max_changes: Include at most this many cell changes
+
+    Returns:
+        JSON in the same schema as modeldiff_compare.
+    """
+    root = Path(folder).expanduser()
+    if not root.is_dir():
+        raise ModelDiffError("The folder was not found.")
+    files = [path for path in root.iterdir()
+             if path.is_file() and path.suffix.lower() in (".xlsx", ".csv") and not path.name.startswith("~$")]
+    files.sort(key=lambda path: (path.stat().st_mtime, path.name))
+    if len(files) != 2:
+        names = ", ".join(path.name for path in files) or "none"
+        raise ModelDiffError(f"Put exactly two .xlsx or .csv files in the folder; found {len(files)}: {names}.")
+    with model_file(str(files[0])) as path_a, model_file(str(files[1])) as path_b:
+        return _as_json(compare_paths(path_a, path_b), max_changes)
+
+
+@_safe
 def modeldiff_summary(file_a: str, file_b: str, ai: bool = False) -> str:
     """Get a summary of changes between two models, optionally with AI explanation.
 
@@ -217,6 +243,7 @@ DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorl
 def add_tools(server) -> None:
     """Add the modeldiff_* tools to an MCPServer or a yoraito-mcp pack server."""
     server.tool(name="modeldiff_compare", annotations=READ_ONLY)(modeldiff_compare)
+    server.tool(name="modeldiff_compare_folder", annotations=READ_ONLY)(modeldiff_compare_folder)
     server.tool(name="modeldiff_summary", annotations=READ_ONLY)(modeldiff_summary)
     server.tool(name="modeldiff_impact", annotations=READ_ONLY)(modeldiff_impact)
     server.tool(name="modeldiff_export", annotations=WRITE)(modeldiff_export)

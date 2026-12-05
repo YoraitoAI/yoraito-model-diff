@@ -215,6 +215,7 @@ the platform's path separator). `modeldiff_export` returns the report instead of
 | Tool | Description |
 |------|-------------|
 | `modeldiff_compare` | Diff two models, returns JSON summary |
+| `modeldiff_compare_folder` | Compare the two files in one folder (older first) |
 | `modeldiff_summary` | Human-readable summary with optional AI |
 | `modeldiff_impact` | Downstream impact of a changed cell |
 | `modeldiff_export` | Export report (markdown/html/json/pdf) |

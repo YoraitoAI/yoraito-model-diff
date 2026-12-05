@@ -40,12 +40,13 @@ async def test_list_tools():
     tools = await mcp.list_tools()
     names = [t.name for t in tools]
     assert "modeldiff_compare" in names
+    assert "modeldiff_compare_folder" in names
     assert "modeldiff_summary" in names
     assert "modeldiff_impact" in names
     assert "modeldiff_export" in names
     assert "modeldiff_version" in names
     assert "modeldiff_rollback" in names
-    assert len(names) == 7
+    assert len(names) == 8
 
 
 @pytest.mark.asyncio
@@ -125,3 +126,15 @@ async def test_version_and_rollback(sample_files, tmp_path):
     data3 = json.loads(text3)
     assert data3["rolled_back_to"] == v1_id
     assert "new_version_id" in data3
+
+
+@pytest.mark.asyncio
+async def test_compare_folder_uses_the_two_files(sample_files, tmp_path):
+    path_a, path_b = sample_files
+    folder = tmp_path / "pair"
+    folder.mkdir()
+    for source, name in ((path_a, "before.xlsx"), (path_b, "after.xlsx")):
+        (folder / name).write_bytes(Path(source).read_bytes())
+    result = await mcp.call_tool("modeldiff_compare_folder", {"folder": str(folder)})
+    data = json.loads(result.content[0].text)
+    assert data["summary"]["total_changes"] == 3
