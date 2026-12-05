@@ -204,6 +204,12 @@ model-diff is also a `yoraito-mcp` pack (`modeldiff`). When `yoraito-mcp` and mo
 Python environment, one MCP server serves the same `modeldiff_*` tools next to the other Yoraito tools, with one
 audit log. The standalone `yoraito-model-diff-mcp` command above is unchanged.
 
+**Hosted files (Claude.ai web).** A hosted server cannot read the user's disk. With `YORAITO_MCP_HOSTED=1`,
+`file_a` and `file_b` may be HTTPS URLs (for example signed SharePoint, Drive or S3 links): the server downloads
+each to a temporary file, refuses private or local hosts, caps the size at 200 MB, compares, and deletes it.
+Local paths are refused in that mode unless `YORAITO_MCP_ROOTS` lists the folders that may be read (separated by
+the platform's path separator). `modeldiff_export` returns the report instead of writing a file when hosted.
+
 ## MCP Tools
 
 | Tool | Description |

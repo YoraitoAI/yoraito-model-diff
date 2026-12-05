@@ -25,6 +25,7 @@ from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.report import generate_console, generate_html, generate_json, generate_markdown, write_report
 from yoraito_model_diff.result import compare_models, compare_paths
 from yoraito_model_diff.schema import DiffReport
+from yoraito_model_diff.source import hosted, local_path, model_file
 from yoraito_model_diff.version import VersionHistory, default_db_path, save_version
 
 log = get_logger("mcp")
@@ -71,7 +72,8 @@ def modeldiff_compare(file_a: str, file_b: str, max_changes: int = 200) -> str:
     Returns:
         JSON: summary, sheets, named ranges, changes, impact, checks, warnings.
     """
-    return _as_json(compare_paths(file_a, file_b), max_changes)
+    with model_file(file_a) as path_a, model_file(file_b) as path_b:
+        return _as_json(compare_paths(path_a, path_b), max_changes)
 
 
 @_safe
@@ -86,7 +88,8 @@ def modeldiff_summary(file_a: str, file_b: str, ai: bool = False) -> str:
     Returns:
         Text summary of changes. If ai=True, includes AI-generated explanation.
     """
-    report = compare_paths(file_a, file_b)
+    with model_file(file_a) as path_a, model_file(file_b) as path_b:
+        report = compare_paths(path_a, path_b)
     text = generate_console(report, show_formulas=True, show_shifts=True)
     if ai:
         text += "\n\n--- AI Summary ---\n" + generate_ai_summary(report)
@@ -106,7 +109,8 @@ def modeldiff_impact(file_a: str, file_b: str, sheet: str, cell: str) -> str:
     Returns:
         JSON with the downstream dependents of the cell.
     """
-    return impact_for_cell(parse_file(file_b), sheet, cell).model_dump_json(indent=2)
+    with model_file(file_b) as path_b:
+        return impact_for_cell(parse_file(path_b), sheet, cell).model_dump_json(indent=2)
 
 
 @_safe
@@ -122,11 +126,14 @@ def modeldiff_export(file_a: str, file_b: str, format: str = "markdown", output_
     Returns:
         The report content (when output_path is empty and the format is text) or a confirmation message.
     """
-    report = compare_paths(file_a, file_b)
+    with model_file(file_a) as path_a, model_file(file_b) as path_b:
+        report = compare_paths(path_a, path_b)
     generators = {"markdown": generate_markdown, "html": generate_html, "json": generate_json,
                   "console": generate_console}
     if not output_path:
         return generators.get(format, generate_markdown)(report)
+    if hosted():
+        raise ModelDiffError("A hosted server returns the report instead of writing a file; leave output_path empty.")
     write_report(report, output_path, format)
     return f"Report written to {output_path}"
 
@@ -144,7 +151,7 @@ def modeldiff_version(file_path: str, message: str = "", author: str = "mcp-agen
     Returns:
         Version ID and metadata.
     """
-    version = save_version(file_path, message, author, branch=branch)
+    version = save_version(str(local_path(file_path)), message, author, branch=branch)
     return json.dumps({
         "version_id": version.version_id,
         "file_path": version.file_path,
@@ -168,7 +175,8 @@ def modeldiff_rollback(file_path: str, version_id: str, branch: str = "main") ->
     Returns:
         New version ID after rollback.
     """
-    vh = VersionHistory(file_path=file_path, db_path=default_db_path(file_path))
+    path = local_path(file_path)
+    vh = VersionHistory(file_path=str(path), db_path=default_db_path(path))
     try:
         version = vh.rollback(version_id, branch)
     finally:
