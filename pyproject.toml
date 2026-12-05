@@ -12,6 +12,8 @@ dependencies = [
     "pydantic>=2.7",      # the versioned result schema (schema.py)
     "mcp>=2.0",           # the MCPServer API used by mcp_server.py exists only in mcp 2.x
     "httpx>=0.27",        # HTTPS model files for the hosted MCP server
+    # Shared hosted-file handling (roots, SSRF checks, size limits); pinned until core is on PyPI.
+    "yoraito-core @ git+https://github.com/YoraitoAI/yoraito-core@679b4146d44181c6e997ec037dbcddba4f7309e0",
 ]
 
 [project.urls]
@@ -43,6 +45,9 @@ dev = ["yoraito-model-diff[web]", "pytest>=8", "pytest-asyncio>=0.23", "httpx>=0
 [build-system]
 requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/yoraito_model_diff"]

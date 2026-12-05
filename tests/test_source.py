@@ -5,6 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
+from yoraito_core import hosted as core_hosted
 from yoraito_model_diff import source
 from yoraito_model_diff.errors import FileTooLarge, InputFileNotFound, ModelDiffError, UnsupportedFile
 
@@ -95,7 +96,7 @@ def test_a_redirect_is_followed_and_validated():
 
 
 def test_an_oversized_download_is_refused(monkeypatch):
-    monkeypatch.setattr(source, "MAX_BYTES", 4)
+    monkeypatch.setattr(core_hosted, "MAX_BYTES", 4)
 
     def handler(request):
         return httpx.Response(200, headers={"content-type": "text/csv"}, content=b"12345")
