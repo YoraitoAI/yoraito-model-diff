@@ -210,6 +210,12 @@ each to a temporary file, refuses private or local hosts, caps the size at 200 M
 Local paths are refused in that mode unless `YORAITO_MCP_ROOTS` lists the folders that may be read (separated by
 the platform's path separator). `modeldiff_export` returns the report instead of writing a file when hosted.
 
+## Yoraito for Claude Desktop
+
+Download `yoraito-0.1.0.mcpb` from the [Claude Desktop release](https://github.com/YoraitoAI/yoraito-model-diff/releases/tag/claude-v0.1.0), double-click it, and click **Install**. The model-diff engine and the files stay on your computer; Claude receives the tool result when you ask about a comparison.
+
+Then ask: “Compare the two files in this folder and tell me what changed.”
+
 ## MCP Tools
 
 | Tool | Description |
