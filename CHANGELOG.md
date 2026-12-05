@@ -6,6 +6,9 @@ All notable changes. This project is a pre-1.0 preview; the result schema is ver
 ## Unreleased (0.1.0 preview)
 
 ### Added
+- **Hosted MCP files:** with `YORAITO_MCP_HOSTED=1`, the MCP tools accept HTTPS URLs for `file_a`/`file_b`,
+  download them to a temporary file (public hosts only, 200 MB cap), and delete them after the comparison.
+  Local paths are restricted to `YORAITO_MCP_ROOTS`; export returns the report instead of writing a file.
 - **MCP pack:** model-diff can be served by `yoraito-mcp` as the `modeldiff` pack, next to the other Yoraito tools,
   with the same seven `modeldiff_*` tools and its skill. The standalone `yoraito-model-diff-mcp` command is unchanged.
 - **New look:** a dark, collapsible sidebar (Compare, Activity Log, and the "Local Processing" note) and redesigned
