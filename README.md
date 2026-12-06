@@ -36,6 +36,26 @@ page, double-click it, and the app opens in your browser. Step-by-step guide for
 It is not code-signed yet, so Windows shows a one-time "Windows protected your PC" screen (More info, then
 Run anyway).
 
+### Download (macOS, Apple silicon)
+
+Get `yoraito-model-diff-macos-arm64.zip` from the same [Releases](https://github.com/YoraitoAI/yoraito-model-diff/releases)
+page, unzip it, and double-click `Yoraito Model Diff.command`. If macOS blocks it, right-click the file, choose
+**Open**, then **Open** again. The build is unsigned and not notarized yet. Step-by-step:
+[`docs/INSTALL_MACOS.md`](docs/INSTALL_MACOS.md).
+
+### Claude Desktop
+
+The `.mcpb` extension from the [claude-v0.1.0 release](https://github.com/YoraitoAI/yoraito-model-diff/releases/tag/claude-v0.1.0)
+runs the MCP server locally for Claude Desktop. Double-click the bundle, click **Install**, then ask Claude to
+compare two files. macOS Apple silicon today; the Windows bundle is next. The files stay on your computer; Claude
+receives the tool result when you ask for a comparison.
+
+### Excel add-in
+
+The hosted Excel add-in is a separate option. It reads the open workbook and the file you choose, sends both to
+Yoraito's server for one comparison, and deletes them immediately. For local-only processing, use the desktop app.
+Download the manifest and see the current status on the [Model Diff Labs page](https://yoraito.ai/labs/model-diff).
+
 ### Install (developers)
 
 The package is not on PyPI yet, so install from source:
