@@ -45,10 +45,10 @@ page, unzip it, and double-click `Yoraito Model Diff.command`. If macOS blocks i
 
 ### Claude Desktop
 
-The `.mcpb` extension from the [claude-v0.1.0 release](https://github.com/YoraitoAI/yoraito-model-diff/releases/tag/claude-v0.1.0)
-runs the MCP server locally for Claude Desktop. Double-click the bundle, click **Install**, then ask Claude to
-compare two files. macOS Apple silicon today; the Windows bundle is next. The files stay on your computer; Claude
-receives the tool result when you ask for a comparison.
+The `.mcpb` extension from the [extension-v0.1.0 release](https://github.com/YoraitoAI/yoraito-mcp/releases/tag/extension-v0.1.0)
+runs the MCP server locally for Claude Desktop. Double-click the bundle for macOS or Windows, click **Install**, then
+ask Claude to compare two files. The files stay on your computer; Claude receives the tool result when you ask for a
+comparison. The same bundle is the distribution point for the other Yoraito MCP packs as they ship.
 
 ### Excel add-in
 
