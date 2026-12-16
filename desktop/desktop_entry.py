@@ -75,7 +75,7 @@ def migrate_legacy_data(new_dir: Path, legacy_dir: Path) -> str:
         return "kept existing data"
     made: list[Path] = []
     try:
-        for name in ("reviews.db", "reviews.db.wal"):
+        for name in ("reviews.db", "reviews.db.wal", "ai-settings.json"):
             src = legacy_dir / name
             if src.is_file():
                 shutil.copy2(src, new_dir / name)

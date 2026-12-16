@@ -7,7 +7,7 @@ coloured in, like a git diff. It runs **on your own computer**. Your files are n
 
 1. Open the project's **Releases** page on GitHub:
    `https://github.com/YoraitoAI/yoraito-model-diff/releases`
-2. Under the latest release, download **`Yoraito-Setup-<version>.exe`** (for example `Yoraito-Setup-1.1.0.exe`).
+2. Under the latest release, download **`Yoraito-Setup-<version>.exe`** (for example `Yoraito-Setup-0.1.0-alpha.2.exe`).
 
 ## Install and start it
 
@@ -64,7 +64,7 @@ In your own user folder: `%LOCALAPPDATA%\Yoraito` (paste that into the File Expl
 **File, Open data folder** inside the app). It holds `reviews.db` (your comparison results), `review_files\` (a
 private copy of each pair of files, so a past comparison can be reopened in Excel) and `logs\`. Treat the folder as
 confidential. Uninstalling does not delete it; to remove everything, uninstall Yoraito and delete that folder.
-History from the earlier one-file program (`%LOCALAPPDATA%\yoraito-model-diff`) is copied in the first time.
+History and AI settings from the earlier one-file program (`%LOCALAPPDATA%\yoraito-model-diff`) are copied in the first time.
 
 ## If something goes wrong
 

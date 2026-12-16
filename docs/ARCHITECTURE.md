@@ -95,11 +95,12 @@ What the platform does **not** do today:
 ## 6b. Distribution
 
 - Developers: install from source (`pip install -e ".[dev]"`); not on PyPI yet.
-- Non-developers on Windows: a one-file program (`installer_entry.py` + PyInstaller, `build_installer.py`),
-  built, smoke-tested and attached to a GitHub Release by `.github/workflows/release.yml` when a `v*` tag is
-  pushed. Guide: `docs/INSTALL_WINDOWS.md`. Unsigned for now (SmartScreen warns once). It bundles the web UI and
-  PDF export; AI providers use plain HTTP and are configured in the app; authenticated Google Sheets are
-  left out. macOS and Linux builds come from the same script (macOS arm64 zip on the release page).
+- Non-developers on Windows: the own-window desktop installer (`desktop/build_desktop.py`: Electron shell,
+  PyInstaller backend and NSIS installer), built, installed and smoke-tested by `.github/workflows/release.yml`
+  before a `v*` tag publishes it. Guide: `docs/INSTALL_WINDOWS.md`. Unsigned for now (SmartScreen warns once).
+  It bundles the web UI and PDF export; AI providers use plain HTTP and are configured in the app; authenticated
+  Google Sheets are left out. macOS is the one-file PyInstaller program (`installer_entry.py`, `build_installer.py`)
+  zipped with a `.command` launcher and attached to the same release page.
 
 ## 7. Quality evidence
 

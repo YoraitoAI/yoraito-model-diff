@@ -2,7 +2,7 @@ name: Release (Windows app)
 
 # Builds the Windows desktop app (Yoraito-Setup-<version>.exe): an installer that puts Yoraito in the Start menu and
 # opens it in its own window. It never opens a browser or a localhost page.
-#   * push a tag like v1.1.0  -> builds, smoke-tests, and publishes a GitHub Release
+#   * push a tag like v0.1.0-alpha.2 -> builds, smoke-tests, and publishes a GitHub Release
 #   * Run workflow (manual)   -> builds and smoke-tests only; nothing is published
 on:
   push:
@@ -71,6 +71,12 @@ jobs:
             }
             if (-not $up) { throw "The engine did not start within 90 seconds." }
 
+            curl.exe -s -f "http://127.0.0.1:17890/api/ai/settings" -o ai.json
+            if ($LASTEXITCODE -ne 0) { throw "The AI settings endpoint did not answer." }
+            $ai = Get-Content ai.json -Raw | ConvertFrom-Json
+            if ($ai.configured -ne $false) { throw "AI must be off by default in the packaged app." }
+            if ($ai.PSObject.Properties.Name -contains "api_key") { throw "The AI settings response must not include a key." }
+
             $page = Invoke-WebRequest -Uri "http://127.0.0.1:17890/" -UseBasicParsing
             if ($page.Content -notmatch "<title>model-diff</title>") { throw "The web page was not served." }
 
@@ -121,14 +127,16 @@ jobs:
           try {
             $up = $false
             for ($i = 0; $i -lt 90; $i++) {
-              if ((Test-Path $log) -and (Select-String -Path $log -Pattern "backend healthy" -Quiet)) { $up = $true; break }
+              if ((Test-Path $log) -and
+                  (Select-String -Path $log -Pattern "backend healthy" -Quiet) -and
+                  (Select-String -Path $log -Pattern "app page loaded" -Quiet)) { $up = $true; break }
               Start-Sleep -Seconds 1
             }
             if (-not $up) {
               if (Test-Path $log) { Get-Content $log }
-              throw "The installed app did not start its engine within 90 seconds."
+              throw "The installed app did not start its engine and load the window within 90 seconds."
             }
-            Write-Host "Installed app started."
+            Write-Host "Installed app started and loaded its window."
           } finally {
             if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
             Get-Process -Name "yoraito-backend" -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -149,16 +157,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          $files = @(Get-ChildItem release\Yoraito-Setup-*.exe, release\Yoraito-Setup-*.exe.sha256 | ForEach-Object { $_.FullName })
+          $installer = Get-ChildItem release\Yoraito-Setup-*.exe | Select-Object -First 1
+          if (-not $installer) { throw "The installer was not built." }
+          $files = @($installer.FullName, "$($installer.FullName).sha256")
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG $files --clobber
           } else {
-            $notes = "Windows app: download Yoraito-Setup-<version>.exe, run it, and open Yoraito from the Start menu. " +
+            $notes = "Windows app: download $($installer.Name), run it, and open Yoraito from the Start menu. " +
                      "It opens in its own window (no browser). Choose two Excel files, click Compare Versions, and the new file opens " +
                      "in Excel with the changes coloured in. Your files stay on your computer. No Python needed. " +
                      "Windows may show a blue 'Windows protected your PC' screen because the app is not code-signed yet: " +
                      "click 'More info', then 'Run anyway'. " +
                      "Check the download against the .sha256 file if you like. See docs/INSTALL_WINDOWS.md."
-            gh release create $env:TAG $files --title "Yoraito $env:TAG" --notes $notes --prerelease
+            gh release create $env:TAG $files --title "Yoraito Model Diff $env:TAG" --notes $notes --prerelease
           }

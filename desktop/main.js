@@ -286,6 +286,7 @@ async function start() {
   await waitForBackend(backendPort);
   log("backend healthy");
   await mainWindow.loadURL(`http://${HOST}:${backendPort}/`);
+  log("app page loaded");
 }
 
 app.on("before-quit", () => {

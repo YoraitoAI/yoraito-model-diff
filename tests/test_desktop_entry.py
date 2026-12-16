@@ -21,6 +21,7 @@ def _legacy(tmp_path):
     (legacy / "review_files" / "r1").mkdir(parents=True)
     (legacy / "reviews.db").write_bytes(b"OLD-DB")
     (legacy / "reviews.db.wal").write_bytes(b"OLD-WAL")
+    (legacy / "ai-settings.json").write_bytes(b'{"provider":"ollama"}')
     (legacy / "review_files" / "r1" / "a.xlsx").write_bytes(b"A")
     return legacy
 
@@ -32,6 +33,7 @@ def test_earlier_data_is_copied_and_the_original_is_left_alone(entry, tmp_path):
     assert entry.migrate_legacy_data(new, legacy) == "copied earlier data"
     assert (new / "reviews.db").read_bytes() == b"OLD-DB"
     assert (new / "reviews.db.wal").read_bytes() == b"OLD-WAL"
+    assert (new / "ai-settings.json").read_bytes() == b'{"provider":"ollama"}'
     assert (new / "review_files" / "r1" / "a.xlsx").read_bytes() == b"A"
     # the original is untouched
     assert (legacy / "reviews.db").read_bytes() == b"OLD-DB"
@@ -66,6 +68,7 @@ def test_a_failed_copy_leaves_no_half_copied_database(entry, tmp_path, monkeypat
     with pytest.raises(OSError):
         entry.migrate_legacy_data(new, legacy)
     assert not (new / "reviews.db").exists() and not (new / "reviews.db.wal").exists()
+    assert not (new / "ai-settings.json").exists()
     assert (legacy / "reviews.db").read_bytes() == b"OLD-DB"  # original intact, next start retries
 
 

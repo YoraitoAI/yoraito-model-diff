@@ -1,6 +1,6 @@
 [project]
 name = "yoraito-model-diff"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Diff two Excel/CSV financial models and show what changed. Like git diff but for .xlsx."
 readme = "README.md"
 requires-python = ">=3.11"

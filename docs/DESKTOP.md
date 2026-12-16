@@ -5,7 +5,7 @@ shows the same screens, and never needs a browser or an internet connection to c
 
 ## For users
 
-**Install:** double-click `Yoraito-Setup-1.1.0.exe`, follow the wizard (no administrator rights needed), and open
+**Install:** double-click `Yoraito-Setup-0.1.0-alpha.2.exe`, follow the wizard (no administrator rights needed), and open
 Yoraito from the Start menu. Windows may say "Windows protected your PC" because the installer is not code-signed
 yet: click **More info**, then **Run anyway**.
 
@@ -23,8 +23,8 @@ changes coloured in. Earlier comparisons stay in the **Activity Log** tab after 
 * **Back up:** close Yoraito, copy the whole `Yoraito` folder somewhere safe.
 * **Remove:** close Yoraito and delete the `Yoraito` folder.
 * **Uninstalling does not delete this folder.** Reinstalling or updating keeps your history.
-* If you used the earlier one-file program, its history in `%LOCALAPPDATA%\yoraito-model-diff\` is **copied** into
-  the new folder the first time (the old folder is left untouched).
+* If you used the earlier one-file program, its history and AI settings in `%LOCALAPPDATA%\yoraito-model-diff\` are
+  **copied** into the new folder the first time (the old folder is left untouched).
 
 **Privacy:** files are processed on this computer only. The window may talk only to its own engine on
 `127.0.0.1`; every other network request is blocked. Google Sheets by URL is switched off in this app. AI

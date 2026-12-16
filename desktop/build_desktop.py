@@ -107,6 +107,7 @@ def write_docs(installer: Path, checksum: str) -> None:
 * Not code-signed yet: Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 
 ## What's new in this version
+* **Own-window desktop app:** Windows now installs Yoraito as a desktop app in its own window (Start menu and desktop shortcut) instead of opening a browser page.
 * **New look:** a quieter frosted-glass style with Yoraito brand colour kept to the sidebar and key actions; dark
   collapsible sidebar with Compare and Activity Log. The Activity Log table scrolls sideways with Actions pinned.
 * **Activity Log** tab with its own page: search by file name, quick filters with counts (All, Completed, With Changes,

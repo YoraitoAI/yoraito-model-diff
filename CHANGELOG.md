@@ -3,6 +3,15 @@
 All notable changes. This project is a pre-1.0 preview; the result schema is versioned separately
 (`schema_version`, currently 1.0) and only gains optional fields within a version.
 
+## 0.1.0-alpha.2 (2026-12-16)
+
+### Changed
+- **Windows desktop installer:** the Windows download is now the own-window desktop app installer
+  (`Yoraito-Setup-0.1.0-alpha.2.exe`, with Start menu and desktop shortcuts) instead of the browser/local
+  one-file program. Installing copies existing review history and AI settings from the earlier one-file
+  data folder. The release workflow builds the installer and smoke-tests both the engine and the installed
+  app before publishing.
+
 ## 0.1.0-alpha.1 (2026-12-16)
 
 ### Added
