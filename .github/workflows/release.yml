@@ -1,8 +1,9 @@
-name: Release (Windows program)
+name: Release (Windows app)
 
-# Builds the one-file Windows program that normal users download and double-click.
-#   * push a tag like v0.1.0-preview  -> builds, smoke-tests, and publishes a GitHub Release
-#   * Run workflow (manual)           -> builds and smoke-tests only; nothing is published
+# Builds the Windows desktop app (Yoraito-Setup-<version>.exe): an installer that puts Yoraito in the Start menu and
+# opens it in its own window. It never opens a browser or a localhost page.
+#   * push a tag like v1.1.0  -> builds, smoke-tests, and publishes a GitHub Release
+#   * Run workflow (manual)   -> builds and smoke-tests only; nothing is published
 on:
   push:
     tags: ["v*"]
@@ -19,9 +20,9 @@ env:
 
 jobs:
   windows:
-    name: Build, test and publish the Windows program
+    name: Build, test and publish the Windows app
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write           # create the GitHub Release (tag builds only)
     steps:
@@ -31,22 +32,34 @@ jobs:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
           enable-cache: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"      # Electron 45 needs Node 22.12 or newer
 
-      - name: Install exactly what the lockfile says (web UI and PDF export only)
+      - name: Install exactly what the lockfile says (Python engine, web UI and PDF export)
         run: uv sync --locked --extra web --extra pdf
 
       - name: Install the packager
         run: uv pip install "pyinstaller==$env:PYINSTALLER_VERSION"
 
-      - name: Build the program
-        run: uv run --no-sync python build_installer.py --out dist
-
-      - name: Smoke test the program we just built
+      - name: Install the Node packages (web interface and desktop shell)
         shell: pwsh
         run: |
-          $env:YORAITO_NO_BROWSER = "1"
+          npm ci --prefix webui
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed for webui." }
+          npm ci --prefix desktop
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed for desktop." }
+
+      - name: Build the app (web interface, Python engine, Electron installer, checksum)
+        run: uv run --no-sync python desktop/build_desktop.py
+
+      - name: Smoke test the engine we just built
+        shell: pwsh
+        run: |
           $env:YORAITO_PORT = "17890"
-          $proc = Start-Process -FilePath "dist\yoraito-model-diff.exe" -PassThru -WindowStyle Hidden
+          $engine = "desktop\stage\backend\yoraito-backend\yoraito-backend.exe"
+          if (-not (Test-Path $engine)) { throw "The engine was not built: $engine" }
+          $proc = Start-Process -FilePath $engine -PassThru -WindowStyle Hidden
           try {
             $up = $false
             for ($i = 0; $i -lt 90; $i++) {
@@ -56,7 +69,7 @@ jobs:
               } catch { }
               Start-Sleep -Seconds 1
             }
-            if (-not $up) { throw "The program did not start within 90 seconds." }
+            if (-not $up) { throw "The engine did not start within 90 seconds." }
 
             $page = Invoke-WebRequest -Uri "http://127.0.0.1:17890/" -UseBasicParsing
             if ($page.Content -notmatch "<title>model-diff</title>") { throw "The web page was not served." }
@@ -89,25 +102,44 @@ jobs:
               $workbook = (New-Object System.IO.StreamReader($entry.Open())).ReadToEnd()
             } finally { $zip.Dispose() }
             if ($workbook -notmatch "Diff summary") { throw "The highlighted Excel has no 'Diff summary' sheet." }
-            Write-Host "Smoke test passed."
+            Write-Host "Engine smoke test passed."
           } finally {
             if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
           }
 
-      - name: Name the file and write its checksum
+      - name: Smoke test the installer (install it, start it as an app, check it comes up)
         shell: pwsh
         run: |
-          Move-Item dist\yoraito-model-diff.exe dist\yoraito-model-diff-windows-x64.exe
-          $hash = (Get-FileHash dist\yoraito-model-diff-windows-x64.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  yoraito-model-diff-windows-x64.exe" | Set-Content -Encoding ascii dist\yoraito-model-diff-windows-x64.exe.sha256
-          Write-Host "SHA256 $hash"
+          $installer = Get-ChildItem release\Yoraito-Setup-*.exe | Select-Object -First 1
+          if (-not $installer) { throw "The installer was not built." }
+          Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait   # silent, per-user install
+          $app = Join-Path $env:LOCALAPPDATA "Programs\Yoraito\Yoraito.exe"
+          if (-not (Test-Path $app)) { throw "The installed app was not found: $app" }
+          $log = Join-Path $env:LOCALAPPDATA "Yoraito\logs\desktop.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath $app -PassThru
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 90; $i++) {
+              if ((Test-Path $log) -and (Select-String -Path $log -Pattern "backend healthy" -Quiet)) { $up = $true; break }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $up) {
+              if (Test-Path $log) { Get-Content $log }
+              throw "The installed app did not start its engine within 90 seconds."
+            }
+            Write-Host "Installed app started."
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+            Get-Process -Name "yoraito-backend" -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
-          name: yoraito-model-diff-windows-x64
+          name: yoraito-windows-installer
           path: |
-            dist/yoraito-model-diff-windows-x64.exe
-            dist/yoraito-model-diff-windows-x64.exe.sha256
+            release/Yoraito-Setup-*.exe
+            release/Yoraito-Setup-*.exe.sha256
           if-no-files-found: error
 
       - name: Publish the GitHub Release (tag builds only)
@@ -117,15 +149,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          $files = "dist\yoraito-model-diff-windows-x64.exe", "dist\yoraito-model-diff-windows-x64.exe.sha256"
+          $files = @(Get-ChildItem release\Yoraito-Setup-*.exe, release\Yoraito-Setup-*.exe.sha256 | ForEach-Object { $_.FullName })
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG $files --clobber
           } else {
-            $notes = "Windows program: download yoraito-model-diff-windows-x64.exe and double-click it. " +
-                     "Choose two Excel files, click Compare, and the new file opens in Excel with the changes coloured in. " +
-                     "Your files stay on your computer. No Python needed. Windows may show a blue 'Windows protected your PC' screen because the " +
-                     "program is not code-signed yet: click 'More info', then 'Run anyway'. " +
+            $notes = "Windows app: download Yoraito-Setup-<version>.exe, run it, and open Yoraito from the Start menu. " +
+                     "It opens in its own window (no browser). Choose two Excel files, click Compare Versions, and the new file opens " +
+                     "in Excel with the changes coloured in. Your files stay on your computer. No Python needed. " +
+                     "Windows may show a blue 'Windows protected your PC' screen because the app is not code-signed yet: " +
+                     "click 'More info', then 'Run anyway'. " +
                      "Check the download against the .sha256 file if you like. See docs/INSTALL_WINDOWS.md."
-            gh release create $env:TAG $files --title "yoraito-model-diff $env:TAG" --notes $notes --prerelease
+            gh release create $env:TAG $files --title "Yoraito $env:TAG" --notes $notes --prerelease
           }
