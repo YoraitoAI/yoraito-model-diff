@@ -7,8 +7,8 @@ It is the same FastAPI app as the web version, run quietly for the desktop shell
 * all data lives in ``%LOCALAPPDATA%\\Yoraito\\`` (database, kept review files, logs), never in the install folder;
 * review history made by the earlier one-file program (``%LOCALAPPDATA%\\yoraito-model-diff\\``) is COPIED
   across the first time, never moved or overwritten;
-* the routes that could send data to another service (AI summaries, Google Sheets by URL) are switched off,
-  and the environment variables that would enable them are ignored;
+* Google Sheets by URL (``/api/diff-sheets``) is switched off, and the environment variables that would
+  enable it or a cloud AI provider are ignored; AI summaries use the saved in-app AI settings only;
 * if Electron disappears without stopping us (a crash), this program notices and exits.
 
 This file does not change the web app or the comparison engine; it only starts them.
@@ -37,13 +37,15 @@ for candidate in (os.path.join(bundle_dir, "src"), os.path.join(os.path.dirname(
 APP_FOLDER = "Yoraito"
 LEGACY_FOLDER = "yoraito-model-diff"
 
-# Routes that can send file contents to another service. The desktop app never needs them.
-BLOCKED_PREFIXES = ("/api/ai-summary", "/api/llm-status", "/api/diff-sheets")
+# Routes that can send file contents to another service without a per-user choice. Google Sheets by URL has no
+# in-app settings, so the desktop app never needs it. AI summaries use the local AI settings saved in the UI.
+BLOCKED_PREFIXES = ("/api/diff-sheets",)
 
-# Settings that would switch on a cloud service. Removed so a stray environment variable cannot enable them.
+# Settings that would switch on a cloud service. Removed so a stray environment variable cannot enable them;
+# the saved in-app AI settings are still read from the app's data folder.
 SCRUBBED_ENV = (
     "YORAITO_AI_PROVIDER", "YORAITO_AI_API_KEY", "YORAITO_AI_BASE_URL", "YORAITO_AI_MODEL",
-    "YORAITO_GOOGLE_CREDENTIALS", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
+    "YORAITO_AI_SETTINGS_FILE", "YORAITO_GOOGLE_CREDENTIALS", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
 )
 
 

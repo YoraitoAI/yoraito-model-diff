@@ -90,7 +90,7 @@ What the platform does **not** do today:
 - Hostile-file defences: `defusedxml`, size/cell/time limits, localhost-only host and origin checks, user-safe
   error messages (technical detail goes to the log).
 - The signature is tamper evidence, not a PKI signature.
-- AI is opt-in (`YORAITO_AI_PROVIDER`), shows what would be sent, and its output is audited against the diff.
+- AI is opt-in (saved AI settings in the app, or `YORAITO_AI_*` for CLI/MCP), shows the prompt that was sent, and its output is audited against the diff.
 
 ## 6b. Distribution
 
@@ -98,7 +98,8 @@ What the platform does **not** do today:
 - Non-developers on Windows: a one-file program (`installer_entry.py` + PyInstaller, `build_installer.py`),
   built, smoke-tested and attached to a GitHub Release by `.github/workflows/release.yml` when a `v*` tag is
   pushed. Guide: `docs/INSTALL_WINDOWS.md`. Unsigned for now (SmartScreen warns once). It bundles the web UI and
-  PDF export; AI providers and authenticated Google Sheets are left out. macOS and Linux builds are not done.
+  PDF export; AI providers use plain HTTP and are configured in the app; authenticated Google Sheets are
+  left out. macOS and Linux builds come from the same script (macOS arm64 zip on the release page).
 
 ## 7. Quality evidence
 

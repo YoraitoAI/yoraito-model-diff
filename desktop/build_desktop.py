@@ -114,6 +114,8 @@ def write_docs(installer: Path, checksum: str) -> None:
   (Open Comparison, Download Files, Archive, Delete).
 * **Comparison Preview** (top 5 changes with sheet names) and **Change Summary** (Added / Modified / Deleted / Sheets
   Changed) under the Compare button, plus **New Comparison**, **Download Report (Excel)** and **Clear** on each file box.
+* **AI settings:** choose local Ollama, an OpenAI-compatible server or Anthropic in the sidebar; optional and off
+  until you save a provider, with the API key stored only on this computer and never shown again.
 * **Deleted rows, columns and sheets are now shown in red in the Excel file** (rows in a marked block under the data,
   columns to its right, a removed sheet as a red "Removed - name" tab) instead of only being listed on the summary sheet.
 
@@ -124,7 +126,8 @@ stay in the list after you close and reopen Yoraito.
 
 ## Privacy
 Everything runs on your computer. The app can only talk to its own engine on 127.0.0.1; every other network
-request is blocked. AI summaries and Google-Sheets-by-URL are switched off. Comparing works with no internet.
+request is blocked. Google Sheets by URL is switched off; AI summaries are off until you save a provider in AI
+settings (a local Ollama model keeps everything on this computer). Comparing works with no internet.
 
 ## Your data
 `%LOCALAPPDATA%\\Yoraito\\` holds `reviews.db`, `review_files\\` and `logs\\`. Uninstalling does not delete it.

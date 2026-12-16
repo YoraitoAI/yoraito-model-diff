@@ -1,16 +1,23 @@
 import { DragEvent, KeyboardEvent, MouseEvent, RefObject, useRef, useState } from "react";
-import { api, DiffReport, downloadRedline, excelErrorText, openRedline } from "../api";
+import { AiStatus, api, DiffReport, downloadRedline, excelErrorText, generateAiSummary, openRedline } from "../api";
 import { ChangeSummary, ComparisonPreview } from "./ChangePreview";
-import { CalendarIcon, CheckCircleIcon, DocIcon, DownloadIcon, ExcelIcon, PlusIcon, SwapIcon, TrashIcon, UploadIcon } from "./Icons";
+import { CalendarIcon, CheckCircleIcon, DocIcon, DownloadIcon, ExcelIcon, PlusIcon, SparklesIcon, SwapIcon, TrashIcon, UploadIcon } from "./Icons";
 
 interface Props {
   refresh: () => void;
+  aiStatus: AiStatus | null;
+  onOpenAiSettings: () => void;
 }
 
 interface Result {
   reviewId: string;
   report: DiffReport;
   seconds: number;
+}
+
+interface AiResult {
+  summary: string;
+  payload: string;
 }
 
 type Side = "a" | "b";
@@ -22,13 +29,16 @@ function modified(file: File): string {
 }
 
 /** The Compare page: choose two files, compare, then see the biggest changes and a summary. */
-export default function ComparePage({ refresh }: Props) {
+export default function ComparePage({ refresh, aiStatus, onOpenAiSettings }: Props) {
   const [fileA, setFileA] = useState<File | null>(null);
   const [fileB, setFileB] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [dragging, setDragging] = useState<Side | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiResult, setAiResult] = useState<AiResult | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
   const inputA = useRef<HTMLInputElement>(null);
   const inputB = useRef<HTMLInputElement>(null);
 
@@ -36,6 +46,8 @@ export default function ComparePage({ refresh }: Props) {
   const forgetResult = () => {
     setResult(null);
     setStatus(null);
+    setAiResult(null);
+    setAiError(null);
   };
 
   const choose = (side: Side, file: File | null) => {
@@ -125,6 +137,20 @@ export default function ComparePage({ refresh }: Props) {
       setStatus("The highlighted workbook was downloaded.");
     } catch (e) {
       setStatus(excelErrorText(e));
+    }
+  };
+
+  const generateSummary = async () => {
+    if (!fileA || !fileB || aiBusy) return;
+    setAiBusy(true);
+    setAiError(null);
+    setAiResult(null);
+    try {
+      setAiResult(await generateAiSummary(fileA, fileB));
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAiBusy(false);
     }
   };
 
@@ -252,6 +278,60 @@ export default function ComparePage({ refresh }: Props) {
               </button>
             </div>
           </div>
+          <section className="panel ai-panel" aria-label="AI summary">
+            <div className="panel-head">
+              <span className="panel-icon">
+                <SparklesIcon size={20} />
+              </span>
+              <div className="panel-titles">
+                <h2>AI summary</h2>
+                <div className="panel-sub">
+                  {aiStatus?.configured
+                    ? `Uses ${aiStatus.active_provider || aiStatus.provider}${aiStatus.model ? ` (${aiStatus.model})` : ""}${aiStatus.local ? " on this computer" : "; the diff text is sent to that provider"}.`
+                    : "Optional and off unless you choose a provider."}
+                </div>
+              </div>
+              {aiStatus?.configured && (
+                <button className="outline-btn" onClick={generateSummary} disabled={aiBusy}>
+                  <SparklesIcon size={14} /> {aiBusy ? "Generating…" : aiResult ? "Regenerate" : "Generate AI summary"}
+                </button>
+              )}
+            </div>
+            {!aiStatus?.configured ? (
+              <>
+                <p className="ai-off-note">
+                  {aiStatus?.hint || "AI is off. Open AI settings to choose a local Ollama model or a cloud provider."}
+                </p>
+                <button className="outline-btn" onClick={onOpenAiSettings}>
+                  Open AI settings
+                </button>
+              </>
+            ) : (
+              <>
+                {!aiResult && !aiBusy && !aiError && (
+                  <p className="ai-off-note">
+                    A short plain-English explanation of the changes. Every sentence is checked against the diff;
+                    cell citations and numbers that do not appear in the diff are flagged.
+                  </p>
+                )}
+                {aiBusy && <p className="ai-off-note">Generating summary…</p>}
+                {aiError && (
+                  <div className="form-error" role="alert">
+                    {aiError}
+                  </div>
+                )}
+                {aiResult && (
+                  <>
+                    <pre className="ai-summary-text">{aiResult.summary}</pre>
+                    <details className="ai-prompt-details">
+                      <summary>What was sent to the model</summary>
+                      <pre>{aiResult.payload}</pre>
+                    </details>
+                  </>
+                )}
+              </>
+            )}
+          </section>
         </>
       )}
     </>

@@ -52,6 +52,12 @@ export const ShieldIcon = make(
     <path d="m9 12 2 2 4-4" />
   </>,
 );
+export const SparklesIcon = make(
+  <>
+    <path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z" />
+    <path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+  </>,
+);
 export const DocIcon = make(
   <>
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />

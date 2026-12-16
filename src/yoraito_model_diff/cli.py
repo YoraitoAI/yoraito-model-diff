@@ -7,6 +7,7 @@ import sys
 import os
 from pathlib import Path
 
+from yoraito_model_diff import __version__
 from yoraito_model_diff.errors import ModelDiffError, internal_error_message, new_reference
 from yoraito_model_diff.log import configure_logging, get_logger
 
@@ -54,7 +55,7 @@ def _run(argv: list[str]) -> None:
     parser.add_argument("--sheets", nargs=2, metavar=("URL_A", "URL_B"),
                         help="Diff two Google Sheets by URL")
     parser.add_argument("--debug", action="store_true", help="Show full tracebacks and debug logging")
-    parser.add_argument("--version", action="version", version="%(prog)s 0.1.0.dev0")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
     # Handle version subcommands manually (before argparse)
     version_cmds = {"save", "history", "vdiff", "rollback", "branch"}

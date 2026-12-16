@@ -86,8 +86,10 @@ that file. They should match.
 ## What this download does not include
 
 - It reads **`.xlsx` and `.csv`** files. Older `.xls` files: open them in Excel and Save As `.xlsx` first.
-- AI summaries and private Google Sheets are not in this download (they need extra components). AI is off by
-  default in any case, and comparing two files never needs it.
+- AI summaries are optional and off until you open **AI settings** in the app and choose a provider (local
+  Ollama or a cloud provider with an API key). Comparing two files never needs it; when you do generate a summary,
+  the changed cell text in the prompt is sent to the provider you chose. Private (authenticated) Google Sheets
+  need extra components and are not included; public Google Sheets work in the app.
 - It compares two saved files. It does not watch a live sheet and does not edit your workbook.
 - The coloured Excel is a rebuilt copy of the **AFTER** file: charts, pictures, pivot tables and macros are not
   kept in it, and formula results are recalculated when Excel opens it. Your original files keep everything.

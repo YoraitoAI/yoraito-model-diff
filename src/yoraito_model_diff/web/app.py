@@ -198,7 +198,7 @@ def api_diff(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
 
 @app.post("/api/ai-summary")
 def api_ai_summary(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
-    """Generate AI summary of changes (AI must be configured server-side; see llm.py)."""
+    """Generate an AI summary of changes (uses saved AI settings or environment; never returns a key)."""
     from yoraito_model_diff.ai_summary import summary_payload
     with _workdir() as workdir:
         report = _compare_uploads(file_a, file_b, workdir, with_impact=False)
@@ -265,9 +265,42 @@ def api_diff_sheets(url_a: str = Form(...), url_b: str = Form(...)):
 
 @app.get("/api/llm-status")
 def llm_status():
-    """Check LLM availability."""
+    """Check LLM availability (saved settings or environment; never returns a key)."""
     from yoraito_model_diff.llm import check_llm_available
     return check_llm_available()
+
+
+@app.get("/api/ai/status")
+def ai_status():
+    """Is an AI provider configured? Reads saved AI settings / the environment; never returns a key."""
+    from yoraito_model_diff import ai_config
+    return JSONResponse(content=ai_config.public_status())
+
+
+@app.get("/api/ai/settings")
+def ai_settings_get():
+    """The current AI provider settings (without the API key)."""
+    from yoraito_model_diff import ai_config
+    return JSONResponse(content=ai_config.public_status())
+
+
+class AiSettingsBody(BaseModel):
+    provider: str = "off"
+    model: str = ""
+    base_url: str = ""
+    api_key: str = ""
+    clear_api_key: bool = False
+
+
+@app.post("/api/ai/settings")
+def ai_settings_save(body: AiSettingsBody):
+    """Save the AI provider chosen in the app; the key stays local and is never returned by the API."""
+    from yoraito_model_diff import ai_config
+    try:
+        status = ai_config.save_settings(body.provider, body.model, body.base_url, body.api_key, body.clear_api_key)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    return JSONResponse(content={**status, "saved": True})
 
 
 @app.get("/api/health")

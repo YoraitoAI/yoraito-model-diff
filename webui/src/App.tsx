@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ReviewListItem } from "./api";
+import { AiStatus, api, getAiSettings, ReviewListItem } from "./api";
 import ActivityView from "./views/ActivityView";
+import AiSettingsDialog from "./views/AiSettingsDialog";
 import ComparePage from "./views/ComparePage";
-import { ChevronsLeftIcon, ClockIcon, CompareNavIcon, LayersIcon, ShieldIcon } from "./views/Icons";
+import { ChevronsLeftIcon, ClockIcon, CompareNavIcon, LayersIcon, ShieldIcon, SparklesIcon } from "./views/Icons";
 
 type Page = "compare" | "activity";
 
@@ -21,6 +22,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<Page>("compare");
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed);
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
 
   const refresh = useCallback(() => {
     api<{ reviews: ReviewListItem[] }>("/api/review/list")
@@ -29,6 +32,11 @@ export default function App() {
   }, []);
 
   useEffect(refresh, [refresh]);
+  useEffect(() => {
+    getAiSettings()
+      .then(setAiStatus)
+      .catch(() => setAiStatus(null));
+  }, []);
 
   const toggleSidebar = () => {
     setCollapsed((was) => {
@@ -82,6 +90,24 @@ export default function App() {
         <nav>
           {nav("compare", "Compare", <CompareNavIcon size={19} />)}
           {nav("activity", "Activity Log", <ClockIcon size={19} />)}
+          <button
+            className={"nav-item" + (aiOpen ? " active" : "")}
+            onClick={() => setAiOpen(true)}
+            title={collapsed ? "AI settings" : undefined}
+            aria-label="AI settings"
+            aria-haspopup="dialog"
+          >
+            <span className="nav-icon">
+              <SparklesIcon size={19} />
+            </span>
+            <span className="nav-label">AI settings</span>
+            {!collapsed && (
+              <span
+                className={"ai-dot" + (aiStatus?.configured ? " on" : "")}
+                title={aiStatus?.configured ? "AI is on" : "AI is off"}
+              />
+            )}
+          </button>
         </nav>
         <div className="local-note" title="Local Processing: files stay on this computer">
           <span className="local-icon">
@@ -101,12 +127,19 @@ export default function App() {
         )}
         {/* Both pages stay mounted, so a half-finished comparison is still there when you come back. */}
         <div hidden={page !== "compare"}>
-          <ComparePage refresh={refresh} />
+          <ComparePage refresh={refresh} aiStatus={aiStatus} onOpenAiSettings={() => setAiOpen(true)} />
         </div>
         <div hidden={page !== "activity"}>
           <ActivityView comparisons={comparisons} refresh={refresh} />
         </div>
       </main>
+      {aiOpen && (
+        <AiSettingsDialog
+          status={aiStatus}
+          onClose={() => setAiOpen(false)}
+          onSaved={(saved) => setAiStatus(saved)}
+        />
+      )}
     </div>
   );
 }

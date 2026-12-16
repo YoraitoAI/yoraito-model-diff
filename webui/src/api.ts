@@ -146,6 +146,56 @@ export class ApiError extends Error {
   }
 }
 
+export interface AiStatus {
+  configured: boolean;
+  enabled?: boolean;
+  provider: string;
+  active_provider?: string | null;
+  model?: string;
+  base_url?: string;
+  local?: boolean;
+  api_key_saved?: boolean;
+  saved?: boolean;
+  source?: string;
+  hint?: string | null;
+  providers?: string[];
+}
+
+export interface AiSummaryResult {
+  summary: string;
+  payload: string;
+}
+
+/** The saved AI provider settings (never includes an API key). */
+export function getAiSettings(): Promise<AiStatus> {
+  return api<AiStatus>("/api/ai/settings");
+}
+
+export interface AiSettingsInput {
+  provider: string;
+  model?: string;
+  base_url?: string;
+  api_key?: string;
+  clear_api_key?: boolean;
+}
+
+/** Save the AI provider chosen by the user: stored only on this computer, key never returned. */
+export function saveAiSettings(input: AiSettingsInput): Promise<AiStatus & { saved?: boolean }> {
+  return api("/api/ai/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+/** Ask the configured AI provider for a summary of the two files (or get the basic summary when AI is off). */
+export async function generateAiSummary(fileA: File, fileB: File): Promise<AiSummaryResult> {
+  const form = new FormData();
+  form.append("file_a", fileA);
+  form.append("file_b", fileB);
+  return api<AiSummaryResult>("/api/ai-summary", { method: "POST", body: form });
+}
+
 /** Turn a failed response into an ApiError carrying the server's message and code. */
 export async function failure(res: Response): Promise<ApiError> {
   let detail = `Request failed (${res.status})`;

@@ -27,9 +27,11 @@ changes coloured in. Earlier comparisons stay in the **Activity Log** tab after 
   the new folder the first time (the old folder is left untouched).
 
 **Privacy:** files are processed on this computer only. The window may talk only to its own engine on
-`127.0.0.1`; every other network request is blocked. The AI-summary and Google-Sheets-by-URL features are
-switched off in this app. The one thing that leaves your computer is something you choose: the **Open in Google
-Sheets** button opens `sheets.new` in your browser, and you upload the file there yourself.
+`127.0.0.1`; every other network request is blocked. Google Sheets by URL is switched off in this app. AI
+summaries are optional and off until you open **AI settings** in the sidebar and save a provider; environment
+variables are ignored, and a local Ollama model keeps everything on this computer. The one thing that leaves your
+computer is something you choose: the **Open in Google Sheets** button opens `sheets.new` in your browser, and you
+upload the file there yourself.
 
 ## For developers
 

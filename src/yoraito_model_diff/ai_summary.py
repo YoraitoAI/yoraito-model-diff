@@ -214,10 +214,11 @@ def generate_ai_summary(report: DiffReport, llm_call: Callable[[str, str], str] 
 def _describe_llm_error(error: Exception) -> str:
     """A short, safe reason (no endpoints, keys or provider response bodies)."""
     name = type(error).__name__
+    text = str(error).lower()
     status = getattr(error, "status_code", None)
-    if "timeout" in name.lower() or "timed out" in str(error).lower():
+    if "timeout" in name.lower() or "timed out" in text or "timeout" in text:
         return "the AI request timed out (raise YORAITO_AI_TIMEOUT or use a faster model)"
-    if "connect" in name.lower():
+    if "connect" in name.lower() or "could not reach" in text:
         return "could not reach the AI endpoint"
     if isinstance(error, ImportError):
         return "the AI client package is not installed (pip install \"yoraito-model-diff[ai]\")"

@@ -73,6 +73,7 @@ def test_environment_points_all_data_at_the_yoraito_folder(entry, tmp_path, monk
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("YORAITO_AI_PROVIDER", "openai")
     monkeypatch.setenv("YORAITO_AI_API_KEY", "sk-secret")
+    monkeypatch.setenv("YORAITO_AI_SETTINGS_FILE", "/tmp/elsewhere.json")
     monkeypatch.setenv("YORAITO_GOOGLE_CREDENTIALS", "x.json")
     for name in ("YORAITO_REVIEW_DB", "YORAITO_REVIEW_FILES", "YORAITO_LOG_FILE", "YORAITO_NO_BROWSER"):
         monkeypatch.delenv(name, raising=False)
@@ -97,11 +98,15 @@ def test_routes_that_could_send_data_elsewhere_are_switched_off(entry):
 
     @app.post("/api/ai-summary")
     def _ai():
-        return {"sent": True}
+        return {"summary": "local AI"}
 
     @app.get("/api/llm-status")
     def _llm():
-        return {"sent": True}
+        return {"configured": False}
+
+    @app.get("/api/ai/settings")
+    def _ai_settings():
+        return {"configured": False}
 
     @app.post("/api/diff-sheets")
     def _sheets():
@@ -113,8 +118,10 @@ def test_routes_that_could_send_data_elsewhere_are_switched_off(entry):
 
     entry.block_external_routes(app)
     client = TestClient(app)
-    assert client.post("/api/ai-summary").status_code == 404
-    assert client.get("/api/llm-status").status_code == 404
+    # AI routes stay available: they only call out when the user saves a provider in AI settings.
+    assert client.post("/api/ai-summary").status_code == 200
+    assert client.get("/api/llm-status").status_code == 200
+    assert client.get("/api/ai/settings").status_code == 200
     assert client.post("/api/diff-sheets").status_code == 404
     assert client.get("/api/health").json() == {"status": "ok"}
 

@@ -3,9 +3,15 @@
 All notable changes. This project is a pre-1.0 preview; the result schema is versioned separately
 (`schema_version`, currently 1.0) and only gains optional fields within a version.
 
-## Unreleased (0.1.0 preview)
+## 0.1.0-alpha.1 (2026-12-16)
 
 ### Added
+- **In-app AI settings:** the downloaded app has an **AI settings** panel in the sidebar to choose local Ollama,
+  OpenAI/OpenAI-compatible or Anthropic (Claude), with an optional model, base URL and API key. Settings are stored
+  only on this computer in `ai-settings.json` next to the reviews database; the API key is write-only and is never
+  returned by the API or shown after saving. AI stays off until a provider is saved. The web UI gains an **AI summary**
+  section on the comparison result (and shows the prompt that was sent). Providers use plain HTTP so the packaged app
+  needs no extra SDK packages; `YORAITO_AI_*` environment variables still work for the CLI and MCP server.
 - **Row and column labels:** every change and moved value carries `row_label` and `col_label`, the text that
   labels its row (the first text cell to its left) and its column (the header row, else the nearest text above;
   a date or year in the top row also counts). Impact results carry `labels` for the cell and its dependents.
