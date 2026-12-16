@@ -7,17 +7,15 @@ coloured in, like a git diff. It runs **on your own computer**. Your files are n
 
 1. Open the project's **Releases** page on GitHub:
    `https://github.com/YoraitoAI/yoraito-model-diff/releases`
-2. Under the latest release, download **`yoraito-model-diff-windows-x64.exe`**.
+2. Under the latest release, download **`Yoraito-Setup-<version>.exe`** (for example `Yoraito-Setup-1.1.0.exe`).
 
-That single file is the whole program. There is nothing to install.
+## Install and start it
 
-## Start it
-
-1. Double-click `yoraito-model-diff-windows-x64.exe`.
-2. Windows may show a blue screen, **"Windows protected your PC"**. This is because the program is new and
-   not yet code-signed. Click **More info**, then **Run anyway**.
-3. A black window opens and, a few seconds later, your web browser opens on the app. **Keep the black window
-   open** while you work. It is the program running.
+1. Double-click the downloaded file. Windows may show a blue screen, **"Windows protected your PC"**. This is
+   because the app is new and not yet code-signed. Click **More info**, then **Run anyway**.
+2. Follow the wizard (no administrator rights needed). Leave **Run Yoraito** ticked on the last page.
+3. Yoraito opens **in its own window**. It does not use your web browser. Next time, open **Yoraito** from the
+   Start menu or the desktop shortcut.
 
 ## Use it
 
@@ -58,29 +56,28 @@ asks you once for the two original files.
 
 ## When you are done
 
-Close the black window. That stops the program.
+Close the Yoraito window. That stops the app.
 
 ## Where your reviews are kept
 
-In your own user folder: `%LOCALAPPDATA%\yoraito-model-diff` (paste that into the File Explorer address bar).
-It holds `reviews.db` (your comparison results) and `review_files\` (a private copy of each pair of files, so a
-past comparison can be reopened in Excel). Treat the folder as confidential. To remove everything, delete the
-`.exe` and that folder.
+In your own user folder: `%LOCALAPPDATA%\Yoraito` (paste that into the File Explorer address bar, or use
+**File, Open data folder** inside the app). It holds `reviews.db` (your comparison results), `review_files\` (a
+private copy of each pair of files, so a past comparison can be reopened in Excel) and `logs\`. Treat the folder as
+confidential. Uninstalling does not delete it; to remove everything, uninstall Yoraito and delete that folder.
+History from the earlier one-file program (`%LOCALAPPDATA%\yoraito-model-diff`) is copied in the first time.
 
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
-| The browser did not open | Type the address shown in the black window (usually `http://localhost:17842`) into your browser. |
-| The black window says it is already running | It is. The program opened your browser on the running copy. |
-| The usual address is busy | The program picks the next free one and shows it in the black window. |
+| Yoraito opens in my browser at `localhost` | You are running the old one-file program (`yoraito-model-diff-windows-x64.exe`). Download `Yoraito-Setup-<version>.exe` from the Releases page instead and install it. |
+| Nothing happens when I start it | Yoraito runs one copy at a time. Look for it in the taskbar, or wait a few seconds: the first start takes longer. |
+| It says the engine stopped or did not start | Choose **Restart Yoraito**. If it keeps happening, open **File, Open log folder**, and send `desktop.log` and `backend-output.log` in an [issue](https://github.com/YoraitoAI/yoraito-model-diff/issues). |
 | Your antivirus blocks or deletes the file | New, unsigned programs are sometimes flagged by mistake. Check the file (below) and ask your IT team to allow it. |
 | Excel did not open after Compare | The screen shows where the coloured file was saved: open it from there. A program that opens `.xlsx` files (Excel) must be installed. |
-| It says "older than this page" or "Not Found" | An older copy is still running. Close its black window and start the program again. |
-| The program closes with an error message | Take a screenshot of the message and [open an issue](https://github.com/YoraitoAI/yoraito-model-diff/issues). |
 
 **Check your download.** Each release also has a `.sha256` file. In PowerShell, run
-`Get-FileHash .\yoraito-model-diff-windows-x64.exe -Algorithm SHA256` and compare the result with the text in
+`Get-FileHash .\Yoraito-Setup-<version>.exe -Algorithm SHA256` and compare the result with the text in
 that file. They should match.
 
 ## What this download does not include

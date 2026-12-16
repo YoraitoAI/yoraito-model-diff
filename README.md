@@ -29,11 +29,12 @@ How it fits together, what a reviewer sees and what happens after: [`docs/ARCHIT
 
 ### Download (Windows, no Python needed)
 
-Get `yoraito-model-diff-windows-x64.exe` from the [Releases](https://github.com/YoraitoAI/yoraito-model-diff/releases)
-page, double-click it, and the app opens in your browser. Step-by-step guide for non-developers:
-[`docs/INSTALL_WINDOWS.md`](docs/INSTALL_WINDOWS.md). The file is built automatically from a tagged release
-(`.github/workflows/release.yml`), smoke-tested before it is published, and comes with a SHA-256 checksum.
-It is not code-signed yet, so Windows shows a one-time "Windows protected your PC" screen (More info, then
+Get `Yoraito-Setup-<version>.exe` from the [Releases](https://github.com/YoraitoAI/yoraito-model-diff/releases)
+page, run it, and open **Yoraito** from the Start menu. It opens in its own window (not in your browser). Step-by-step
+guide for non-developers: [`docs/INSTALL_WINDOWS.md`](docs/INSTALL_WINDOWS.md); how the app is built:
+[`docs/DESKTOP.md`](docs/DESKTOP.md). The installer is built automatically from a tagged release
+(`.github/workflows/release.yml`), installed and started once in CI before it is published, and comes with a SHA-256
+checksum. It is not code-signed yet, so Windows shows a one-time "Windows protected your PC" screen (More info, then
 Run anyway).
 
 ### Download (macOS, Apple silicon)
