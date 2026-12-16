@@ -313,6 +313,8 @@ def impact_for_cell(model: Model, sheet: str, cell: str):
     """Impact of one cell, as the schema object used by every surface."""
     from yoraito_model_diff.schema import Impact
     r = analyze_impact(model, [(sheet, cell, "changed")])[0]
+    from yoraito_model_diff.labels import address_labels
     return Impact(sheet=r.sheet, cell=r.cell_ref, direct_dependents=r.direct_dependents,
                   all_dependents=r.all_dependents, impact_count=r.impact_count,
-                  is_high_impact=r.is_high_impact, impact_chain=r.impact_chain)
+                  is_high_impact=r.is_high_impact, impact_chain=r.impact_chain,
+                  labels=address_labels(model, [f"{r.sheet}!{r.cell_ref}", *r.all_dependents]))

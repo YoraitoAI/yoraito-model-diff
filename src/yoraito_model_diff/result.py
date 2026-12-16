@@ -17,6 +17,7 @@ from yoraito_model_diff.checks import run_checks
 from yoraito_model_diff.diff import PREVIEW_CELLS, CellChange, DiffResult, diff_models
 from yoraito_model_diff.diff import _shown as _cell_shown
 from yoraito_model_diff.headers import sheet_header
+from yoraito_model_diff.labels import address_labels, labels as cell_labels
 from yoraito_model_diff.impact import analyze_impact_from_diff
 from yoraito_model_diff.parser import Model, parse_file, ref_to_row_col
 from yoraito_model_diff.schema import (
@@ -234,9 +235,18 @@ def build_diff_report(
     name_b: str | None = None,
     with_impact: bool = True,
 ) -> DiffReport:
+    old_name = {new: old for old, new in diff.sheets_renamed}
+
+    def _sheet_for(sheet: str, removed: bool):
+        """The sheet the address refers to: file A for a removed cell (under its old name), else file B."""
+        if removed:
+            return model_a.sheets.get(old_name.get(sheet, sheet))
+        return model_b.sheets.get(sheet)
+
     changes = []
     for i, c in enumerate(diff.cell_changes, start=1):
         row, col = ref_to_row_col(c.cell_ref)
+        row_label, col_label = cell_labels(_sheet_for(c.sheet, c.change_type == "removed"), row, col)
         changes.append(Change(
             id=f"c{i}",
             sheet=c.sheet,
@@ -252,6 +262,8 @@ def build_diff_report(
             old_format=c.old_format,
             new_format=c.new_format,
             old_cell=c.old_ref,
+            row_label=row_label,
+            col_label=col_label,
         ))
 
     impact = []
@@ -266,6 +278,7 @@ def build_diff_report(
                 impact_count=r.impact_count,
                 is_high_impact=r.is_high_impact,
                 impact_chain=r.impact_chain,
+                labels=address_labels(model_b, [f"{r.sheet}!{r.cell_ref}", *r.all_dependents]),
             ))
             impact_of[(r.sheet, r.cell_ref)] = r.impact_count
     for c in changes:
@@ -285,8 +298,10 @@ def build_diff_report(
     effects = []
     for e in diff.value_effects:
         row, col = ref_to_row_col(e.cell_ref)
+        row_label, col_label = cell_labels(_sheet_for(e.sheet, False), row, col)
         effects.append(ValueEffect(sheet=e.sheet, cell=e.cell_ref, row=row, col=col, formula=e.formula,
-                                   old_value=_scalar(e.old_value), new_value=_scalar(e.new_value)))
+                                   old_value=_scalar(e.old_value), new_value=_scalar(e.new_value),
+                                   row_label=row_label, col_label=col_label))
 
     checks = run_checks(model_a, model_b, diff)
     headers = _headers(model_a, model_b, diff)

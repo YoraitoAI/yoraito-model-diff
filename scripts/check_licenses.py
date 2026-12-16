@@ -39,6 +39,11 @@ ALLOW_REVIEWED = {
 }
 
 
+# Yoraito's own packages, AGPL-3.0 like this project: the same owner licenses them together, so they are not third-party
+# copyleft. They are reported, not audited.
+FIRST_PARTY = {"yoraito-model-diff", "yoraito-core"}
+
+
 def normalise(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -73,13 +78,16 @@ def main() -> int:
     for name, version, licence in rows:
         verdict = classify(licence)
         key = normalise(name)
-        if key == "yoraito-model-diff":  # the project itself is AGPL-3.0; only dependencies are audited
+        if key in FIRST_PARTY:  # the project and Yoraito's own libraries are AGPL-3.0; third-party dependencies are audited
             continue
         if verdict == "deny":
             problems.append(f"DENIED   {name} {version}: {licence}")
         elif verdict == "review" and key not in ALLOW_REVIEWED:
             problems.append(f"REVIEW   {name} {version}: {licence}  (add to ALLOW_REVIEWED with a reason, or replace it)")
     print(f"Checked {len(rows)} installed packages.")
+    for name, version, licence in rows:
+        if normalise(name) in FIRST_PARTY - {"yoraito-model-diff"}:
+            print(f"  first party: {name} {version} ({licence})")
     for name, version, licence in rows:
         if classify(licence) == "review" and normalise(name) in ALLOW_REVIEWED:
             print(f"  allowed after review: {name} {version} ({licence}) - {ALLOW_REVIEWED[normalise(name)]}")

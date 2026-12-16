@@ -103,6 +103,8 @@ class Change(_Model):
     old_format: Optional[str] = None
     new_format: Optional[str] = None
     old_cell: Optional[str] = Field(default=None, description="Address in A, when the cell moved (rows/columns inserted).")
+    row_label: Optional[str] = Field(default=None, description="Text labelling the cell's row: the first text cell to its left (e.g. 'Revenue').")
+    col_label: Optional[str] = Field(default=None, description="Text labelling the cell's column: the header row, else the nearest text above (e.g. 'Q2').")
 
 
 class ValueEffect(_Model):
@@ -115,6 +117,8 @@ class ValueEffect(_Model):
     formula: str
     old_value: SCALAR = None
     new_value: SCALAR = None
+    row_label: Optional[str] = Field(default=None, description="Text labelling the cell's row: the first text cell to its left (e.g. 'Revenue').")
+    col_label: Optional[str] = Field(default=None, description="Text labelling the cell's column: the header row, else the nearest text above (e.g. 'Q2').")
 
 
 class PreviewCell(_Model):
@@ -164,6 +168,8 @@ class Impact(_Model):
     impact_count: int = 0
     is_high_impact: bool = False
     impact_chain: list[list[str]] = []
+    labels: dict[str, str] = Field(default={}, description="Row and column labels of the cell and its dependents, "
+                                   "by 'Sheet!A1' address (e.g. 'Revenue, Q2'); cells with no text label are left out.")
 
 
 class Check(_Model):

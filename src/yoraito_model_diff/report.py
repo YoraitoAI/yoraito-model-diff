@@ -47,6 +47,12 @@ def _rep(value) -> str:
 TYPED_VALUE = "(typed value)"
 
 
+def _labelled(address: str, item) -> str:
+    """'P&L!C2 (Revenue, Q2)': the address with the text that labels its row and column, when there is any."""
+    found = [x for x in (getattr(item, "row_label", None), getattr(item, "col_label", None)) if x]
+    return f"{address} ({', '.join(found)})" if found else address
+
+
 def _formula_shown(formula: str | None) -> str:
     """A side without a formula held a typed value (or nothing): say so instead of printing None."""
     return formula if formula else TYPED_VALUE
@@ -146,7 +152,7 @@ def generate_console(report: DiffReport, show_formulas: bool = False, show_shift
     if report.value_effects:
         lines.append(f"{_effects_title(report)}:")
         for e in report.value_effects[:EFFECTS_MAX]:
-            lines.append(f"  {e.sheet}!{e.cell}: {_rep(e.old_value)} -> {_rep(e.new_value)}")
+            lines.append(f"  {_labelled(f'{e.sheet}!{e.cell}', e)}: {_rep(e.old_value)} -> {_rep(e.new_value)}")
         if len(report.value_effects) > EFFECTS_MAX:
             lines.append(f"  ... and {len(report.value_effects) - EFFECTS_MAX} more")
         lines.append("")
@@ -186,7 +192,7 @@ def generate_console(report: DiffReport, show_formulas: bool = False, show_shift
     if report.changes:
         lines.append("Changes:")
         for c in report.changes[:CONSOLE_MAX]:
-            where = f"{c.sheet}!{c.cell}"
+            where = _labelled(f"{c.sheet}!{c.cell}", c)
             if c.type == "changed":
                 line = f"  {where}: {_rep(_old(c))} -> {_rep(_new(c))}"
                 if c.old_formula or c.new_formula:
@@ -260,7 +266,7 @@ def generate_markdown(report: DiffReport) -> str:
     if report.value_effects:
         lines += [f"## {_effects_title(report)}", "", "| Cell | Old Value | New Value |", "|---|---|---|"]
         for e in report.value_effects[:EFFECTS_MAX]:
-            lines.append(f"| {e.sheet}!{e.cell} | {_escape_md(_shown(e.old_value))} | {_escape_md(_shown(e.new_value))} |")
+            lines.append(f"| {_escape_md(_labelled(f'{e.sheet}!{e.cell}', e))} | {_escape_md(_shown(e.old_value))} | {_escape_md(_shown(e.new_value))} |")
         if len(report.value_effects) > EFFECTS_MAX:
             lines.append(f"| ... | {len(report.value_effects) - EFFECTS_MAX} more | |")
         lines.append("")
@@ -271,17 +277,17 @@ def generate_markdown(report: DiffReport) -> str:
             lines += [f"### {sheet}", "", "| Cell | Change | Old Value | New Value |", "|---|---|---|---|"]
             for c in changes[:MARKDOWN_MAX_PER_SHEET]:
                 if c.type == "changed":
-                    lines.append(f"| {c.cell} | Changed | {_escape_md(_shown(_old(c)))} | {_escape_md(_shown(_new(c)))} |")
+                    lines.append(f"| {_escape_md(_labelled(c.cell, c))} | Changed | {_escape_md(_shown(_old(c)))} | {_escape_md(_shown(_new(c)))} |")
                     if c.old_formula or c.new_formula:
                         old_f = f"`{c.old_formula}`" if c.old_formula else TYPED_VALUE
                         new_f = f"`{c.new_formula}`" if c.new_formula else TYPED_VALUE
                         lines.append(f"| | Formula | {old_f} | {new_f} |")
                 elif c.type == "added":
-                    lines.append(f"| {c.cell} | Added | | {_escape_md(_shown(_new(c)))} |")
+                    lines.append(f"| {_escape_md(_labelled(c.cell, c))} | Added | | {_escape_md(_shown(_new(c)))} |")
                 elif c.type == "removed":
-                    lines.append(f"| {c.cell} | Removed | {_escape_md(_shown(_old(c)))} | |")
+                    lines.append(f"| {_escape_md(_labelled(c.cell, c))} | Removed | {_escape_md(_shown(_old(c)))} | |")
                 elif c.type == "format_changed":
-                    lines.append(f"| {c.cell} | Format | {c.old_format} | {c.new_format} |")
+                    lines.append(f"| {_escape_md(_labelled(c.cell, c))} | Format | {c.old_format} | {c.new_format} |")
             if len(changes) > MARKDOWN_MAX_PER_SHEET:
                 lines.append(f"| ... | ... | {len(changes) - MARKDOWN_MAX_PER_SHEET} more changes | |")
             lines.append("")
@@ -368,7 +374,7 @@ def generate_html(report: DiffReport) -> str:
     if report.value_effects:
         h.append(f"<h2>{e(_effects_title(report))}</h2><table><tr><th>Cell</th><th>Old Value</th><th>New Value</th></tr>")
         for fx in report.value_effects[:EFFECTS_MAX]:
-            h.append(f"<tr class='changed'><td>{e(fx.sheet)}!{e(fx.cell)}</td><td>{e(_shown(fx.old_value))}</td><td>{e(_shown(fx.new_value))}</td></tr>")
+            h.append(f"<tr class='changed'><td>{e(_labelled(fx.sheet + '!' + fx.cell, fx))}</td><td>{e(_shown(fx.old_value))}</td><td>{e(_shown(fx.new_value))}</td></tr>")
         h.append("</table>")
 
     if report.changes:
@@ -377,7 +383,7 @@ def generate_html(report: DiffReport) -> str:
             h.append(f"<h3>{e(sheet)}</h3><table>")
             h.append("<tr><th>Cell</th><th>Change</th><th>Old Value</th><th>New Value</th></tr>")
             for c in changes[:HTML_MAX_PER_SHEET]:
-                cell = e(c.cell)
+                cell = e(_labelled(c.cell, c))
                 if c.type == "changed":
                     h.append(f"<tr class='changed'><td>{cell}</td><td>Changed</td><td>{e(_shown(_old(c)))}</td><td>{e(_shown(_new(c)))}</td></tr>")
                     if c.old_formula or c.new_formula:

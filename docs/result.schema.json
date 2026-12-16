@@ -167,6 +167,32 @@
           "default": null,
           "description": "Address in A, when the cell moved (rows/columns inserted).",
           "title": "Old Cell"
+        },
+        "row_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text labelling the cell's row: the first text cell to its left (e.g. 'Revenue').",
+          "title": "Row Label"
+        },
+        "col_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text labelling the cell's column: the header row, else the nearest text above (e.g. 'Q2').",
+          "title": "Col Label"
         }
       },
       "required": [
@@ -525,6 +551,15 @@
           },
           "title": "Impact Chain",
           "type": "array"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Row and column labels of the cell and its dependents, by 'Sheet!A1' address (e.g. 'Revenue, Q2'); cells with no text label are left out.",
+          "title": "Labels",
+          "type": "object"
         }
       },
       "required": [
@@ -1031,6 +1066,32 @@
           ],
           "default": null,
           "title": "New Value"
+        },
+        "row_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text labelling the cell's row: the first text cell to its left (e.g. 'Revenue').",
+          "title": "Row Label"
+        },
+        "col_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text labelling the cell's column: the header row, else the nearest text above (e.g. 'Q2').",
+          "title": "Col Label"
         }
       },
       "required": [

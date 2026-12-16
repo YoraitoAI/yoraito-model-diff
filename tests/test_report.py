@@ -1,5 +1,6 @@
 """Slice 6: Diff Report tests."""
 
+import tempfile
 import sys
 import json
 from pathlib import Path
@@ -13,6 +14,8 @@ from yoraito_model_diff.diff import diff_models, DiffResult
 from yoraito_model_diff.result import compare_models
 from yoraito_model_diff.report import generate_console, generate_markdown, generate_json, generate_html, write_report
 
+
+TMP = Path(tempfile.gettempdir())  # not "/tmp": the suite also runs on Windows
 
 def _make_model(path, data):
     import openpyxl
@@ -39,7 +42,7 @@ def _make_diff(tmp_path):
 
 def test_generate_console():
     """Console output includes summary and changes."""
-    result = _make_diff(Path("/tmp"))
+    result = _make_diff(TMP)
     output = generate_console(result)
     assert "Total changes:" in output
     assert "Cells changed:" in output
@@ -49,7 +52,7 @@ def test_generate_console():
 
 def test_generate_markdown():
     """Markdown report includes tables and changes."""
-    result = _make_diff(Path("/tmp"))
+    result = _make_diff(TMP)
     md = generate_markdown(result)
     assert "# Model Diff Report" in md
     assert "## Summary" in md
@@ -59,7 +62,7 @@ def test_generate_markdown():
 
 def test_generate_json():
     """JSON export is valid and complete."""
-    result = _make_diff(Path("/tmp"))
+    result = _make_diff(TMP)
     json_str = generate_json(result)
     data = json.loads(json_str)
     assert data["summary"]["total_changes"] == 3
@@ -71,7 +74,7 @@ def test_generate_json():
 
 def test_generate_html():
     """HTML report includes proper structure."""
-    result = _make_diff(Path("/tmp"))
+    result = _make_diff(TMP)
     html = generate_html(result)
     assert "<!DOCTYPE html>" in html
     assert "<h1>Model Diff Report</h1>" in html
@@ -81,7 +84,7 @@ def test_generate_html():
 
 def test_write_report_console():
     """write_report with console format prints to stdout."""
-    result = _make_diff(Path("/tmp"))
+    result = _make_diff(TMP)
     import io
     from contextlib import redirect_stdout
     f = io.StringIO()
@@ -124,8 +127,8 @@ def test_write_report_html(tmp_path):
 def test_no_changes_report():
     """Report for no changes."""
     data = {"Sheet1": {"A1": "Revenue", "B1": 1000}}
-    path_a = Path("/tmp/test_nr_a.xlsx")
-    path_b = Path("/tmp/test_nr_b.xlsx")
+    path_a = TMP / "test_nr_a.xlsx"
+    path_b = TMP / "test_nr_b.xlsx"
     model_a = _make_model(path_a, data)
     model_b = _make_model(path_b, data)
     result = compare_models(model_a, model_b)

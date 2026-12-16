@@ -66,6 +66,11 @@ modeldiff_rollback(file_path="model.xlsx", version_id="v20261110-abc123")
 5. **Version**: Use `modeldiff_version` to save a snapshot before making changes
 6. **Rollback**: Use `modeldiff_rollback` if changes need to be reverted
 
+Name cells by their labels, not only their address. Each change and moved value carries `row_label` and
+`col_label` (the row's text, such as "Revenue", and the column heading, such as "Q2" or "FY2027"); an impact
+result carries `labels` for the cell and every dependent. Say "Revenue, Q2 (P&L!C2)", and do not guess what a
+column means when it has no label.
+
 ## CLI Usage
 
 ```bash

@@ -6,6 +6,11 @@ All notable changes. This project is a pre-1.0 preview; the result schema is ver
 ## Unreleased (0.1.0 preview)
 
 ### Added
+- **Row and column labels:** every change and moved value carries `row_label` and `col_label`, the text that
+  labels its row (the first text cell to its left) and its column (the header row, else the nearest text above;
+  a date or year in the top row also counts). Impact results carry `labels` for the cell and its dependents.
+  Console, Markdown and HTML reports show them: `P&L!E6 (Rent, Q4): 96000 -> 120000`. Without them an AI client
+  read the quarter columns of a budget as years. Optional fields; schema 1.0 is unchanged otherwise.
 - **Typed-over formula check:** a cell that held a formula in the old file and a typed value in the new one is a
   `formula_to_value` check (high): "1 formula was replaced by a typed value on sheet 'P&L' (first: E6, was
   =Assumptions!$B$5)". It counts in `checks_failed`, and the HTML report now lists the checks like the console and

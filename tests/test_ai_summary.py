@@ -1,6 +1,7 @@
 """Slice 5: AI Summary tests."""
 
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,9 @@ from yoraito_model_diff.ai_summary import (
     build_diff_summary, generate_ai_summary, _basic_summary
 )
 from yoraito_model_diff.llm import get_llm_call
+
+
+TMP = Path(tempfile.gettempdir())  # not "/tmp": the suite also runs on Windows
 
 
 def _make_model(path, data):
@@ -33,8 +37,8 @@ def test_build_diff_summary():
     """Build diff summary text."""
     data_a = {"Sheet1": {"A1": "Revenue", "B1": 1000}}
     data_b = {"Sheet1": {"A1": "Revenue", "B1": 1200}}
-    path_a = Path("/tmp/test_ai_a.xlsx")
-    path_b = Path("/tmp/test_ai_b.xlsx")
+    path_a = TMP / "test_ai_a.xlsx"
+    path_b = TMP / "test_ai_b.xlsx"
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
     result = compare_models(model_a, model_b)
@@ -48,8 +52,8 @@ def test_build_diff_summary():
 def test_generate_ai_summary_no_changes():
     """Generate summary for no changes."""
     data = {"Sheet1": {"A1": "Revenue", "B1": 1000}}
-    path_a = Path("/tmp/test_ai_c.xlsx")
-    path_b = Path("/tmp/test_ai_d.xlsx")
+    path_a = TMP / "test_ai_c.xlsx"
+    path_b = TMP / "test_ai_d.xlsx"
     model_a = _make_model(path_a, data)
     model_b = _make_model(path_b, data)
     result = compare_models(model_a, model_b)
@@ -61,8 +65,8 @@ def test_generate_ai_summary_basic():
     """Generate basic summary without LLM."""
     data_a = {"Sheet1": {"A1": "Revenue", "B1": 1000}}
     data_b = {"Sheet1": {"A1": "Revenue", "B1": 1200, "A2": "Expenses", "B2": 500}}
-    path_a = Path("/tmp/test_ai_e.xlsx")
-    path_b = Path("/tmp/test_ai_f.xlsx")
+    path_a = TMP / "test_ai_e.xlsx"
+    path_b = TMP / "test_ai_f.xlsx"
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
     result = compare_models(model_a, model_b)
@@ -76,8 +80,8 @@ def test_basic_summary():
     """Test _basic_summary function."""
     data_a = {"Sheet1": {"A1": "Revenue", "B1": 1000}}
     data_b = {"Sheet1": {"A1": "Revenue", "B1": 1200}}
-    path_a = Path("/tmp/test_ai_g.xlsx")
-    path_b = Path("/tmp/test_ai_h.xlsx")
+    path_a = TMP / "test_ai_g.xlsx"
+    path_b = TMP / "test_ai_h.xlsx"
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
     result = compare_models(model_a, model_b)
@@ -90,8 +94,8 @@ def test_generate_ai_summary_with_mock_llm():
     """Generate summary with mock LLM."""
     data_a = {"Sheet1": {"A1": "Revenue", "B1": 1000}}
     data_b = {"Sheet1": {"A1": "Revenue", "B1": 1200}}
-    path_a = Path("/tmp/test_ai_i.xlsx")
-    path_b = Path("/tmp/test_ai_j.xlsx")
+    path_a = TMP / "test_ai_i.xlsx"
+    path_b = TMP / "test_ai_j.xlsx"
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
     result = compare_models(model_a, model_b)
@@ -107,8 +111,8 @@ def test_generate_ai_summary_llm_failure():
     """Handle LLM failure gracefully."""
     data_a = {"Sheet1": {"A1": "Revenue", "B1": 1000}}
     data_b = {"Sheet1": {"A1": "Revenue", "B1": 1200}}
-    path_a = Path("/tmp/test_ai_k.xlsx")
-    path_b = Path("/tmp/test_ai_l.xlsx")
+    path_a = TMP / "test_ai_k.xlsx"
+    path_b = TMP / "test_ai_l.xlsx"
     model_a = _make_model(path_a, data_a)
     model_b = _make_model(path_b, data_b)
     result = compare_models(model_a, model_b)
