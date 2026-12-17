@@ -236,7 +236,7 @@ function createWindow() {
     minHeight: 600,
     show: false,
     title: "Yoraito",
-    backgroundColor: "#ffffff",
+    backgroundColor: "#FAF8F3", // paper: no white flash before the page loads
     icon: path.join(__dirname, "assets", "icon.ico"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
