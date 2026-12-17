@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/model-diff-lockup-paper-transparent.svg">
+    <img alt="model diff" src="branding/model-diff-lockup-ink-transparent.svg" width="340">
+  </picture>
+</p>
+
 # yoraito-model-diff
 
 **Git for Excel.** Diff two Excel/CSV financial models and see what changed — values, formulas, structure, named ranges — in a readable format. Every change has a source, a timestamp, and an explanation.

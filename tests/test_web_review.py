@@ -103,7 +103,7 @@ def test_sign_requires_all_decisions(review_db, pair):
 def test_index_serves_react_build(review_db):
     res = client.get("/")
     assert res.status_code == 200
-    assert "model-diff" in res.text  # built Vite index carries the app title
+    assert "Model Diff" in res.text  # built Vite index carries the app title
 
 
 def test_decide_remaining_over_http_keeps_existing_decisions_and_enables_signing(review_db, pair):

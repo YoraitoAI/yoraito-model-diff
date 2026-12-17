@@ -5,7 +5,8 @@ import AiSettingsDialog from "./views/AiSettingsDialog";
 import AiSwitch from "./views/AiSwitch";
 import AssistantWidget from "./views/AssistantWidget";
 import ComparePage from "./views/ComparePage";
-import { ChevronsLeftIcon, ClockIcon, CompareNavIcon, LayersIcon, ShieldIcon, SparklesIcon } from "./views/Icons";
+import { BrandMark, Wordmark } from "./views/Brand";
+import { ChevronsLeftIcon, ClockIcon, CompareNavIcon, ShieldIcon, SparklesIcon } from "./views/Icons";
 
 type Page = "compare" | "activity";
 
@@ -103,10 +104,10 @@ export default function App() {
         <div className="sidebar-top">
           <div className="brand">
             <span className="brand-logo">
-              <LayersIcon size={26} />
+              <BrandMark size={34} />
             </span>
             <span className="brand-text">
-              <span className="brand-name">Model Diff</span>
+              <Wordmark height={20} className="brand-wordmark" />
               <span className="brand-sub">Excel Version Comparator</span>
             </span>
           </div>

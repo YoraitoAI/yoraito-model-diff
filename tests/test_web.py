@@ -46,7 +46,7 @@ def test_health():
 def test_index_page():
     response = client.get("/")
     assert response.status_code == 200
-    assert "model-diff" in response.text
+    assert "Model Diff" in response.text
 
 
 def test_diff_endpoint(sample_files):

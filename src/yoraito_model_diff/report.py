@@ -314,9 +314,9 @@ def generate_html(report: DiffReport) -> str:
         "<!DOCTYPE html>",
         "<html><head><meta charset='utf-8'><title>Model Diff Report</title>",
         "<style>",
-        "body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 20px; }",
-        "h1 { color: #1a1a2e; }",
-        "h2 { color: #4361ee; margin-top: 20px; }",
+        "body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 20px; background: #FAF8F3; color: #10192E; }",
+        "h1 { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-weight: 800; color: #10192E; }",
+        "h2 { color: #10192E; margin-top: 20px; padding-bottom: 4px; border-bottom: 2px solid #D9A441; }",
         "table { border-collapse: collapse; width: 100%; margin: 10px 0; }",
         "th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }",
         "th { background: #f0f0f0; }",
@@ -421,8 +421,8 @@ def generate_pdf(report: DiffReport, output_path: str) -> None:
     doc = SimpleDocTemplate(output_path, pagesize=letter, rightMargin=0.75 * inch, leftMargin=0.75 * inch,
                             topMargin=0.75 * inch, bottomMargin=0.75 * inch)
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle("Title", parent=styles["Title"], fontSize=18, spaceAfter=6, textColor=HexColor("#1a1a2e"))
-    heading_style = ParagraphStyle("Heading", parent=styles["Heading2"], fontSize=13, spaceBefore=12, spaceAfter=6, textColor=HexColor("#4361ee"))
+    title_style = ParagraphStyle("Title", parent=styles["Title"], fontSize=18, spaceAfter=6, textColor=HexColor("#10192E"))
+    heading_style = ParagraphStyle("Heading", parent=styles["Heading2"], fontSize=13, spaceBefore=12, spaceAfter=6, textColor=HexColor("#10192E"))
     s = report.summary
 
     story = [
@@ -439,7 +439,7 @@ def generate_pdf(report: DiffReport, output_path: str) -> None:
         rows.append(["Format changed", str(s.cells_format_changed)])
     t = Table(rows, colWidths=[2 * inch, 1 * inch])
     t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), HexColor("#4361ee")), ("TEXTCOLOR", (0, 0), (-1, 0), HexColor("#ffffff")),
+        ("BACKGROUND", (0, 0), (-1, 0), HexColor("#10192E")), ("TEXTCOLOR", (0, 0), (-1, 0), HexColor("#FAF8F3")),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("GRID", (0, 0), (-1, -1), 0.5, HexColor("#dee2e6")),
         ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
