@@ -294,6 +294,13 @@ const jsonPost = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** An answer, what it was built from ("Help: ...", the comparison, matching changes) and any warnings about it. */
+export interface AssistantReply {
+  reply: string;
+  sources: string[];
+  notes: string[];
+}
+
 export const assistant = {
   status: () => api<AssistantStatus>("/api/assistant/status"),
   setEnabled: (enabled: boolean) => api<AssistantStatus>("/api/assistant/enabled", jsonPost({ enabled })),
@@ -301,5 +308,5 @@ export const assistant = {
   context: (reviewId: string | null) =>
     api<{ context: string }>("/api/assistant/context" + (reviewId ? `?review_id=${encodeURIComponent(reviewId)}` : "")),
   chat: (messages: ChatMessage[], reviewId: string | null) =>
-    api<{ reply: string }>("/api/assistant/chat", jsonPost({ messages, review_id: reviewId })),
+    api<AssistantReply>("/api/assistant/chat", jsonPost({ messages, review_id: reviewId })),
 };

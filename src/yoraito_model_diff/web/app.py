@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
@@ -334,11 +334,13 @@ def api_assistant_enabled(body: AiEnabledBody):
 
 
 @app.get("/api/assistant/context")
-def api_assistant_context(review_id: str | None = None):
-    """The exact text a question would send along (so the user can see what is shared). Sends nothing."""
+def api_assistant_context(review_id: str | None = None, question: str | None = Query(default=None, max_length=4000)):
+    """The exact text a question would send along (so the user can see what is shared). Sends nothing.
+
+    With ``question`` it also shows the help topics and changes that question would pull in."""
     store = _review_store()
     try:
-        return JSONResponse(content={"context": assistant.build_context(store, review_id)})
+        return JSONResponse(content={"context": assistant.build_context(store, review_id, question)})
     finally:
         store.close()
 
@@ -347,10 +349,10 @@ def api_assistant_context(review_id: str | None = None):
 def api_assistant_chat(body: ChatBody):
     store = _review_store()
     try:
-        reply = assistant.chat(store, [m.model_dump() for m in body.messages], body.review_id)
+        result = assistant.answer(store, [m.model_dump() for m in body.messages], body.review_id)
     finally:
         store.close()
-    return JSONResponse(content={"reply": reply})
+    return JSONResponse(content=result)
 
 
 @app.get("/api/health")

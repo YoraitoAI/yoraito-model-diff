@@ -457,6 +457,9 @@ nav { display: flex; flex-direction: column; gap: 6px; }
 .bubble { max-width: 88%; padding: 9px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.from-user { align-self: flex-end; background: var(--brand); color: #fff; border-bottom-right-radius: 4px; }
 .bubble.from-ai { align-self: flex-start; background: var(--chip); border-bottom-left-radius: 4px; }
+.bubble-note { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line, rgba(16, 25, 46, 0.12)); font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.bubble-note.warn { color: #8a5a00; background: rgba(217, 164, 65, 0.16); border: 1px solid rgba(217, 164, 65, 0.45); border-radius: 8px; padding: 6px 8px; }
+.assistant-shared-hint { margin: 0 0 6px; font-size: 11.5px; color: var(--muted); }
 .bubble.thinking { color: var(--muted); font-style: italic; }
 .bubble.error { align-self: stretch; max-width: 100%; background: rgba(191, 63, 58, 0.1); color: var(--bad); border: 1px solid rgba(191, 63, 58, 0.3); }
 .assistant-shared { border-top: 1px solid var(--line); background: rgba(16, 25, 46, 0.035); padding: 8px 14px; font-size: 12px; max-height: 34%; flex-shrink: 0; overflow: auto; }

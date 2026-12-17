@@ -1,5 +1,11 @@
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { assistant, AssistantStatus, ChatMessage, ReviewListItem } from "../api";
+
+/** A message as shown: an answer also carries what it was built from and any warnings. */
+interface Shown extends ChatMessage {
+  sources?: string[];
+  notes?: string[];
+}
 import { CloseIcon, SendIcon, SparklesIcon, TrashIcon } from "./Icons";
 
 interface Props {
@@ -23,7 +29,7 @@ function shortDate(value: string): string {
 /** The small round AI button at the bottom right, and the chat it opens. Only shown while AI is switched on. */
 export default function AssistantWidget({ status, comparisons }: Props) {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<Shown[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,14 +67,14 @@ export default function AssistantWidget({ status, comparisons }: Props) {
   const send = async (text: string) => {
     const question = text.trim();
     if (!question || busy) return;
-    const next: ChatMessage[] = [...messages, { role: "user", content: question }];
+    const next: Shown[] = [...messages, { role: "user", content: question }];
     setMessages(next);
     setDraft("");
     setError(null);
     setBusy(true);
     try {
-      const r = await assistant.chat(next, selected || null);
-      setMessages([...next, { role: "assistant", content: r.reply }]);
+      const r = await assistant.chat(next.map(({ role, content }) => ({ role, content })), selected || null);
+      setMessages([...next, { role: "assistant", content: r.reply, sources: r.sources, notes: r.notes }]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -140,6 +146,12 @@ export default function AssistantWidget({ status, comparisons }: Props) {
             {messages.map((m, i) => (
               <div key={i} className={"bubble " + (m.role === "user" ? "from-user" : "from-ai")}>
                 {m.content}
+                {m.notes?.map((n) => (
+                  <div key={n} className="bubble-note warn">
+                    {n}
+                  </div>
+                ))}
+                {!!m.sources?.length && <div className="bubble-note">Based on: {m.sources.join(" · ")}</div>}
               </div>
             ))}
             {busy && <div className="bubble from-ai thinking">Thinking…</div>}
@@ -152,6 +164,9 @@ export default function AssistantWidget({ status, comparisons }: Props) {
               <div className="assistant-shared-head">
                 <strong>What is shared</strong> with every question{status.local ? " (it stays on this computer)" : ""}:
               </div>
+              <p className="assistant-shared-hint">
+                Each question also carries the few help topics and changes that match it. They are listed under the answer.
+              </p>
               <pre>{shared ?? "Loading…"}</pre>
             </div>
           )}
