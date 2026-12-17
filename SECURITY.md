@@ -20,6 +20,11 @@ built to withstand:
   detail goes to the log.
 - **The local web server** accepts only localhost host and origin headers, serves no API docs, and escapes
   content that comes from workbooks.
+- **The AI assistant chat is off at every start** and has no settings or key store of its own: it uses the saved AI
+  settings. While its switch is off, its routes refuse and nothing is sent. Each question sends the provider only text
+  built from recent comparisons and the selected result; "What is shared?" in the chat shows it exactly. File text is
+  placed in a `<data>` block that the model is told to treat as data, never as instructions.
+- **No API key ships inside the app.** Every provider key is entered by the user and stays on their computer.
 - **AI is off by default.** When you configure a provider, the changed values in the summary prompt are sent to
   it, and the UI can show the exact text first. AI never produces numbers, and its output is audited against
   the diff.

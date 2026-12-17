@@ -175,3 +175,11 @@ export function ExcelIcon({ size = 22 }: IconProps) {
     </svg>
   );
 }
+
+export const SendIcon = make(
+  <>
+    <path d="M22 2 11 13" />
+    <path d="M22 2 15 22l-4-9-9-4 20-7z" />
+  </>,
+);
+export const CloseIcon = make(<path d="M6 6l12 12M18 6 6 18" />);

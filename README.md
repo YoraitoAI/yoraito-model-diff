@@ -253,9 +253,16 @@ Then ask: “Compare the two files in this folder and tell me what changed.”
 ## AI Integration
 
 In the web or desktop app, open **AI settings** in the sidebar to choose a provider: local Ollama, OpenAI / an
-OpenAI-compatible server, or Anthropic (Claude), with an optional model and API key. Settings are saved only on this
+OpenAI-compatible server, OpenRouter, or Anthropic (Claude), with an optional model and API key (OpenRouter has no
+default model: you choose one). Settings are saved only on this
 computer (`ai-settings.json` next to the reviews database); the API key is never shown again. AI stays off until you
 choose a provider.
+
+**AI assistant (chat).** Once a provider is set, the **AI assistant** switch in the sidebar shows a small round button
+at the bottom right. It opens a chat where you can ask about the current comparison (summarize the report, the riskiest
+changes, which formulas changed, how to read the Excel output) and your recent comparisons. It uses the same AI settings,
+starts **off** every time the app opens, and **What is shared?** in the chat shows the exact text each question sends
+(comparison details, never the workbook files). With a local Ollama model nothing leaves the computer.
 
 For the CLI and MCP server, environment variables also work:
 

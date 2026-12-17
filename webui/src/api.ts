@@ -270,3 +270,36 @@ export function excelErrorText(e: unknown): string {
     ? "This copy of the program is older than this page and has no Excel export. Close the program (or its black window) and start it again, then compare again."
     : text;
 }
+
+// ---------------------------------------------------------------- AI assistant (opt-in chat)
+// The provider, model and key are the ones in AI settings (above); this is only the chat's own switch and questions.
+
+export interface AssistantStatus {
+  enabled: boolean; // the switch is on AND a provider is set up
+  configured: boolean; // a provider is set up in AI settings
+  provider: string | null;
+  label: string | null;
+  model: string | null;
+  local: boolean; // true: nothing leaves this computer
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+const jsonPost = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const assistant = {
+  status: () => api<AssistantStatus>("/api/assistant/status"),
+  setEnabled: (enabled: boolean) => api<AssistantStatus>("/api/assistant/enabled", jsonPost({ enabled })),
+  /** The exact text a question sends along with it. */
+  context: (reviewId: string | null) =>
+    api<{ context: string }>("/api/assistant/context" + (reviewId ? `?review_id=${encodeURIComponent(reviewId)}` : "")),
+  chat: (messages: ChatMessage[], reviewId: string | null) =>
+    api<{ reply: string }>("/api/assistant/chat", jsonPost({ messages, review_id: reviewId })),
+};

@@ -9,14 +9,14 @@ setting ``YORAITO_AI_*`` variables before starting the CLI/MCP server. A
 running Ollama is never picked up silently.
 
 Providers: local Ollama, OpenAI (and OpenAI-compatible: Ollama, vLLM, LM Studio),
-Anthropic. Calls use plain HTTP (``urllib``), so the downloaded app needs no
+OpenRouter (you choose the model; there is no default), Anthropic. Calls use plain HTTP (``urllib``), so the downloaded app needs no
 extra SDK packages for any provider.
 
 Environment variables (used when no settings are saved):
-- YORAITO_AI_PROVIDER: "openai", "anthropic", "ollama" — enables AI
+- YORAITO_AI_PROVIDER: "openai", "openrouter", "anthropic", "ollama" — enables AI
 - YORAITO_AI_API_KEY: API key (not needed for Ollama)
 - YORAITO_AI_BASE_URL: Base URL for OpenAI-compatible endpoints
-- YORAITO_AI_MODEL: Model name. If unset: gpt-4o-mini (OpenAI) / claude-sonnet-5-5
+- YORAITO_AI_MODEL: Model name (required for OpenRouter). If unset: gpt-4o-mini (OpenAI) / claude-sonnet-5-5
   (Anthropic) / the first model installed in your local Ollama or OpenAI-compatible server
 - YORAITO_AI_TIMEOUT: seconds to wait for a reply (default 120; local models can be slow)
 - YORAITO_AI_PROBE_TTL: seconds a local-server listing stays cached (default 300)
@@ -40,6 +40,9 @@ from . import ai_config
 
 OLLAMA_URL = "http://localhost:11434"
 LOCAL_HOST_HINTS = ("ollama", "localhost", "127.0.0.1")
+
+# OpenRouter asks apps to identify themselves; these say what the app is, nothing about the user.
+OPENROUTER_HEADERS = {"HTTP-Referer": "https://github.com/YoraitoAI/yoraito-model-diff", "X-Title": "Yoraito Model Diff"}
 
 # Per-session cache of local-server model listings, so the UI and repeated AI
 # requests do not re-probe a local server on every call.
@@ -145,6 +148,8 @@ def get_llm_call() -> Callable[[str, str], str] | None:
         base_url = base_url or f"{OLLAMA_URL}/v1"
         model = model or _local_model(base_url, "llama3.2")
         return _make_openai_call(api_key or "ollama", base_url, model)  # Ollama ignores the key
+    if provider == "openrouter":
+        return _make_openai_call(api_key, base_url or "https://openrouter.ai/api/v1", model, OPENROUTER_HEADERS)
     if provider == "openai":
         base_url = base_url or "https://api.openai.com/v1"
         if not model:
@@ -162,10 +167,11 @@ def _chat_completions_url(base_url: str) -> str:
     return root + "/chat/completions"
 
 
-def _make_openai_call(api_key: str, base_url: str, model: str) -> Callable[[str, str], str]:
+def _make_openai_call(api_key: str, base_url: str, model: str,
+                      extra_headers: dict | None = None) -> Callable[[str, str], str]:
     """Create an OpenAI-compatible LLM call over plain HTTP (no SDK package needed)."""
     url = _chat_completions_url(base_url)
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    headers = {**(extra_headers or {}), **({"Authorization": f"Bearer {api_key}"} if api_key else {})}
 
     def llm_call(system_prompt: str, user_prompt: str) -> str:
         reply = _post_json(url, {

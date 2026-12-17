@@ -31,7 +31,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Literal
 from starlette.background import BackgroundTask
 
@@ -45,6 +45,7 @@ from yoraito_model_diff.errors import (
 from yoraito_model_diff.log import configure_logging, get_logger
 from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.impact import impact_for_cell
+from yoraito_model_diff import assistant
 from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.report import generate_markdown, generate_html, generate_json
 from yoraito_model_diff.gsheets import parse_google_sheet_from_env
@@ -301,6 +302,55 @@ def ai_settings_save(body: AiSettingsBody):
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
     return JSONResponse(content={**status, "saved": True})
+
+
+# ---------------------------------------------------------------------------
+# AI assistant (opt-in chat about the user's comparisons). It uses the AI settings above; this is only its
+# on/off switch, the text a question would share, and the chat itself. See assistant.py.
+# ---------------------------------------------------------------------------
+
+class AiEnabledBody(BaseModel):
+    enabled: bool
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=assistant.MAX_MESSAGE_CHARS)
+
+
+class ChatBody(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+    review_id: str | None = Field(default=None, max_length=64)
+
+
+@app.get("/api/assistant/status")
+def api_assistant_status():
+    return JSONResponse(content=assistant.status())
+
+
+@app.post("/api/assistant/enabled")
+def api_assistant_enabled(body: AiEnabledBody):
+    return JSONResponse(content=assistant.set_enabled(body.enabled))
+
+
+@app.get("/api/assistant/context")
+def api_assistant_context(review_id: str | None = None):
+    """The exact text a question would send along (so the user can see what is shared). Sends nothing."""
+    store = _review_store()
+    try:
+        return JSONResponse(content={"context": assistant.build_context(store, review_id)})
+    finally:
+        store.close()
+
+
+@app.post("/api/assistant/chat")
+def api_assistant_chat(body: ChatBody):
+    store = _review_store()
+    try:
+        reply = assistant.chat(store, [m.model_dump() for m in body.messages], body.review_id)
+    finally:
+        store.close()
+    return JSONResponse(content={"reply": reply})
 
 
 @app.get("/api/health")

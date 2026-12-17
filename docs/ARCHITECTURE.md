@@ -91,6 +91,8 @@ What the platform does **not** do today:
   error messages (technical detail goes to the log).
 - The signature is tamper evidence, not a PKI signature.
 - AI is opt-in (saved AI settings in the app, or `YORAITO_AI_*` for CLI/MCP), shows the prompt that was sent, and its output is audited against the diff.
+  The chat assistant (`assistant.py`, `/api/assistant/*`) adds only an on/off switch (in memory, off at every start) and
+  reuses those settings and `llm.get_llm_call`; it sends comparison details as text, never the workbook files.
 
 ## 6b. Distribution
 

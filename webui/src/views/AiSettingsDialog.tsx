@@ -27,7 +27,7 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
   }, [busy, onClose]);
 
   const keyWasSaved = Boolean(status?.api_key_saved && status?.provider === provider);
-  const needsKeyField = provider === "openai" || provider === "anthropic";
+  const needsKeyField = provider === "openai" || provider === "openrouter" || provider === "anthropic";
   const showBaseUrl = provider === "openai" || provider === "ollama";
 
   const submit = async (e: FormEvent) => {
@@ -40,7 +40,7 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
       const saved = await saveAiSettings({
         provider,
         model,
-        base_url: provider === "anthropic" ? "" : baseUrl,
+        base_url: provider === "anthropic" || provider === "openrouter" ? "" : baseUrl,
         api_key: apiKey,
       });
       setProvider(saved.provider || "off");
@@ -85,8 +85,8 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
           AI settings
         </div>
         <p className="modal-text">
-          Choose a model provider for AI summaries. Settings are saved only on this computer; the API key is
-          never shown again. AI stays off until you choose a provider.
+          Choose a model provider for AI summaries and the AI assistant chat. Settings are saved only on this
+          computer; the API key is never shown again. AI stays off until you choose a provider.
         </p>
 
         <form className="ai-form" onSubmit={submit}>
@@ -96,6 +96,7 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
               <option value="off">Off — no AI calls</option>
               <option value="ollama">Ollama — local model on this computer</option>
               <option value="openai">OpenAI or OpenAI-compatible server</option>
+              <option value="openrouter">OpenRouter — one key, many models</option>
               <option value="anthropic">Anthropic (Claude)</option>
             </select>
           </label>
@@ -114,13 +115,19 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
 
           {provider !== "off" && (
             <label className="form-field">
-              Model (optional)
+              {provider === "openrouter" ? "Model (required)" : "Model (optional)"}
               <input
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder="Default for the provider"
+                placeholder={provider === "openrouter" ? "Model name from openrouter.ai/models" : "Default for the provider"}
+                required={provider === "openrouter"}
                 disabled={busy}
               />
+              {provider === "openrouter" && (
+                <span className="form-hint">
+                  OpenRouter has no default model: copy the name of the one you want from openrouter.ai/models.
+                </span>
+              )}
               {provider === "ollama" && (
                 <span className="form-hint">
                   Leave blank to use the first model installed in Ollama. Local models can be slow on a laptop.
