@@ -2,7 +2,7 @@
 
 The macOS build is a single executable inside a zip. It is unsigned and not notarized yet, so macOS shows a warning the first time. These steps are for a normal user.
 
-1. Download `yoraito-model-diff-macos-arm64.zip` from the [v0.1.0-alpha.3 release](https://github.com/YoraitoAI/yoraito-model-diff/releases/tag/v0.1.0-alpha.3).
+1. Download `yoraito-model-diff-macos-arm64.zip` from the [v0.1.0-alpha.4 release](https://github.com/YoraitoAI/yoraito-model-diff/releases/tag/v0.1.0-alpha.4).
 2. Check the download against `yoraito-model-diff-macos-arm64.zip.sha256` if you like:
    ```bash
    shasum -a 256 yoraito-model-diff-macos-arm64.zip

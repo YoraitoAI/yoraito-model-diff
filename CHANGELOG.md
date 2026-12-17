@@ -3,6 +3,11 @@
 All notable changes. This project is a pre-1.0 preview; the result schema is versioned separately
 (`schema_version`, currently 1.0) and only gains optional fields within a version.
 
+## 0.1.0-alpha.4 (2026-12-17)
+
+### Changed
+- **Brand refresh:** the web UI, desktop loading screen, HTML/PDF reports and app icon now use the Yoraito Labs lockups v2: ink navy `#10192E`, warm paper `#FAF8F3` and gold `#D9A441` as the accent, with the ring-and-check mark and outlined “model diff” wordmark. Headlines use a heavy soft serif stack (system fonts only; the app makes no network requests). Status colours stay unchanged. The browser tab is now titled “Model Diff” and carries an inline brand favicon, and the AI assistant switch’s focus ring is fixed. Product lockups and a short guide are in `branding/`.
+
 ## 0.1.0-alpha.3 (2026-12-17)
 
 ### Added

@@ -115,6 +115,7 @@ def write_docs(installer: Path, checksum: str) -> None:
   (Open Comparison, Download Files, Archive, Delete).
 * **Comparison Preview** (top 5 changes with sheet names) and **Change Summary** (Added / Modified / Deleted / Sheets
   Changed) under the Compare button, plus **New Comparison**, **Download Report (Excel)** and **Clear** on each file box.
+* **Brand refresh:** the Yoraito Labs ink, paper and gold palette, ring-and-check mark and outlined “model diff” wordmark across the app, loading screen, reports and app icon.
 * **AI settings:** choose local Ollama, an OpenAI-compatible server, OpenRouter (with the model you choose) or Anthropic
   in the sidebar; optional and off until you save a provider, with the API key stored only on this computer and never
   shown again.

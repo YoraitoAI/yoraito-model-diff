@@ -78,7 +78,7 @@ jobs:
             if ($ai.PSObject.Properties.Name -contains "api_key") { throw "The AI settings response must not include a key." }
 
             $page = Invoke-WebRequest -Uri "http://127.0.0.1:17890/" -UseBasicParsing
-            if ($page.Content -notmatch "<title>model-diff</title>") { throw "The web page was not served." }
+            if ($page.Content -notmatch "<title>Model Diff</title>") { throw "The web page was not served." }
 
             curl.exe -s -X POST "http://127.0.0.1:17890/api/diff" `
               -F "file_a=@testing/header_v1.xlsx" -F "file_b=@testing/header_v2.xlsx" -o diff.json

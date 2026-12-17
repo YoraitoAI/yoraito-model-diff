@@ -7,7 +7,7 @@ coloured in, like a git diff. It runs **on your own computer**. Your files are n
 
 1. Open the project's **Releases** page on GitHub:
    `https://github.com/YoraitoAI/yoraito-model-diff/releases`
-2. Under the latest release, download **`Yoraito-Setup-<version>.exe`** (for example `Yoraito-Setup-0.1.0-alpha.3.exe`).
+2. Under the latest release, download **`Yoraito-Setup-<version>.exe`** (for example `Yoraito-Setup-0.1.0-alpha.4.exe`).
 
 ## Install and start it
 
