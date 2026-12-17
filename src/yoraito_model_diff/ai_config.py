@@ -16,15 +16,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PROVIDERS = ("off", "ollama", "openai", "anthropic")
+PROVIDERS = ("off", "ollama", "openai", "openrouter", "anthropic")
 _DEFAULT_BASE = {
     "ollama": "http://localhost:11434/v1",
     "openai": "https://api.openai.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
     "anthropic": "https://api.anthropic.com",
 }
+# Providers whose address is fixed: the key is only ever sent there, whatever base URL was typed.
+_FIXED_BASE = ("anthropic", "openrouter")
+# OpenRouter serves hundreds of models, so there is deliberately no default: the user picks one.
+_MODEL_REQUIRED = ("openrouter",)
 _DEFAULT_MODEL = {
     "ollama": "",
     "openai": "gpt-4o-mini",
+    "openrouter": "",
     "anthropic": "claude-sonnet-5-5",
 }
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
@@ -111,11 +117,13 @@ def effective_settings() -> dict:
                 "configured": False, "enabled": False, "local": False, "source": source}
 
     resolved_base = base_url or _DEFAULT_BASE[provider]
-    if provider == "anthropic":
-        resolved_base = _DEFAULT_BASE["anthropic"]  # the Messages API endpoint is fixed
-    local = provider != "anthropic" and is_local_url(resolved_base)
-    needs_key = provider == "anthropic" or (provider == "openai" and not local)
+    if provider in _FIXED_BASE:
+        resolved_base = _DEFAULT_BASE[provider]  # the provider's own endpoint is fixed
+    local = provider not in _FIXED_BASE and is_local_url(resolved_base)
+    needs_key = provider in _FIXED_BASE or (provider == "openai" and not local)
     configured = bool(api_key) if needs_key else True
+    if provider in _MODEL_REQUIRED and not model:
+        configured = False
     return {
         "provider": provider,
         "model": model,
@@ -134,6 +142,8 @@ def public_status() -> dict:
     described_model = cfg["model"] or (_DEFAULT_MODEL.get(provider, "") if provider != "off" else "")
     if provider == "off":
         hint = "AI is off. Open AI settings to choose a provider."
+    elif provider in _MODEL_REQUIRED and not cfg["model"]:
+        hint = f"{provider} needs a model name. Open AI settings to choose one."
     elif not cfg["configured"]:
         hint = f"{provider} needs an API key. Open AI settings to add it."
     else:
@@ -161,7 +171,7 @@ def save_settings(provider: str, model: str = "", base_url: str = "", api_key: s
     if provider == "openai-compatible":
         provider = "openai"
     if provider not in PROVIDERS:
-        raise ValueError("Provider must be off, ollama, openai or anthropic.")
+        raise ValueError("Provider must be off, ollama, openai, openrouter or anthropic.")
     if provider == "off":
         _write({"provider": "off"})
         return public_status()
@@ -172,8 +182,8 @@ def save_settings(provider: str, model: str = "", base_url: str = "", api_key: s
         parts = urlsplit(base_url)
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise ValueError("Base URL must start with http:// or https:// and include a host.")
-    if provider == "anthropic":
-        base_url = ""  # the Messages API endpoint is fixed; the key is the only credential
+    if provider in _FIXED_BASE:
+        base_url = ""  # the provider's endpoint is fixed; the key is the only credential
     resolved_base = base_url or _DEFAULT_BASE[provider]
     existing = _read_saved() or {}
     if clear_api_key:
@@ -190,6 +200,10 @@ def save_settings(provider: str, model: str = "", base_url: str = "", api_key: s
         raise ValueError("OpenAI needs an API key unless the base URL is on this computer.")
     if provider == "anthropic" and not key:
         raise ValueError("Anthropic needs an API key.")
+    if provider == "openrouter" and not key:
+        raise ValueError("OpenRouter needs an API key.")
+    if provider in _MODEL_REQUIRED and not model:
+        raise ValueError("OpenRouter needs a model name: choose one from openrouter.ai/models.")
     _write({"provider": provider, "model": model, "base_url": base_url, "api_key": key,
             "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     return public_status()

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { AiStatus, api, getAiSettings, ReviewListItem } from "./api";
+import { AiStatus, api, assistant, AssistantStatus, getAiSettings, ReviewListItem } from "./api";
 import ActivityView from "./views/ActivityView";
 import AiSettingsDialog from "./views/AiSettingsDialog";
+import AiSwitch from "./views/AiSwitch";
+import AssistantWidget from "./views/AssistantWidget";
 import ComparePage from "./views/ComparePage";
 import { ChevronsLeftIcon, ClockIcon, CompareNavIcon, LayersIcon, ShieldIcon, SparklesIcon } from "./views/Icons";
 
@@ -24,6 +26,9 @@ export default function App() {
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed);
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null);
+  // The switch was clicked before a provider was chosen: turn it on once AI settings are saved.
+  const [turnOnAfterSave, setTurnOnAfterSave] = useState(false);
 
   const refresh = useCallback(() => {
     api<{ reviews: ReviewListItem[] }>("/api/review/list")
@@ -37,6 +42,36 @@ export default function App() {
       .then(setAiStatus)
       .catch(() => setAiStatus(null));
   }, []);
+
+  const refreshAssistant = useCallback(() => {
+    assistant
+      .status()
+      .then(setAssistantStatus)
+      .catch(() => setAssistantStatus(null));
+  }, []);
+  useEffect(refreshAssistant, [refreshAssistant]);
+
+  const toggleAssistant = async () => {
+    if (!assistantStatus) return;
+    if (assistantStatus.enabled) {
+      setAssistantStatus(await assistant.setEnabled(false));
+    } else if (!assistantStatus.configured) {
+      setTurnOnAfterSave(true);
+      setAiOpen(true);
+    } else {
+      try {
+        setAssistantStatus(await assistant.setEnabled(true));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    }
+  };
+
+  const closeAiSettings = () => {
+    setAiOpen(false);
+    setTurnOnAfterSave(false);
+    refreshAssistant(); // the provider may have changed or been turned off
+  };
 
   const toggleSidebar = () => {
     setCollapsed((was) => {
@@ -108,6 +143,7 @@ export default function App() {
               />
             )}
           </button>
+          <AiSwitch status={assistantStatus} onToggle={() => void toggleAssistant()} />
         </nav>
         <div className="local-note" title="Local Processing: files stay on this computer">
           <span className="local-icon">
@@ -136,10 +172,22 @@ export default function App() {
       {aiOpen && (
         <AiSettingsDialog
           status={aiStatus}
-          onClose={() => setAiOpen(false)}
-          onSaved={(saved) => setAiStatus(saved)}
+          onClose={closeAiSettings}
+          onSaved={(saved) => {
+            setAiStatus(saved);
+            if (turnOnAfterSave && saved.configured) {
+              setTurnOnAfterSave(false);
+              assistant
+                .setEnabled(true)
+                .then(setAssistantStatus)
+                .catch(() => refreshAssistant());
+            } else {
+              refreshAssistant();
+            }
+          }}
         />
       )}
+      {assistantStatus?.enabled && <AssistantWidget status={assistantStatus} comparisons={comparisons} />}
     </div>
   );
 }

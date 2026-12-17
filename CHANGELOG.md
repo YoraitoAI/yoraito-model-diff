@@ -3,6 +3,17 @@
 All notable changes. This project is a pre-1.0 preview; the result schema is versioned separately
 (`schema_version`, currently 1.0) and only gains optional fields within a version.
 
+## Unreleased
+
+### Added
+- **AI assistant chat:** an **AI assistant** switch in the sidebar (off at every start) shows a round button at the
+  bottom right that opens a chat about the selected comparison and the recent comparisons: summarize the report,
+  riskiest changes, which formulas changed, how to read the Excel output. It uses the existing AI settings (no second
+  settings store), has a **What is shared?** view of the exact text each question sends, treats file text as data
+  (prompt-injection hardening), and refuses to answer while the switch is off. Routes: `/api/assistant/{status,enabled,context,chat}`.
+- **OpenRouter provider** in AI settings (and `YORAITO_AI_PROVIDER=openrouter`). The key is sent only to OpenRouter's own
+  address, and there is deliberately no default model: you choose one, so the app ships no model name for it.
+
 ## 0.1.0-alpha.2 (2026-12-16)
 
 ### Changed
