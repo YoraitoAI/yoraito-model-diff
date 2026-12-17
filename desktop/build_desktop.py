@@ -115,8 +115,11 @@ def write_docs(installer: Path, checksum: str) -> None:
   (Open Comparison, Download Files, Archive, Delete).
 * **Comparison Preview** (top 5 changes with sheet names) and **Change Summary** (Added / Modified / Deleted / Sheets
   Changed) under the Compare button, plus **New Comparison**, **Download Report (Excel)** and **Clear** on each file box.
-* **AI settings:** choose local Ollama, an OpenAI-compatible server or Anthropic in the sidebar; optional and off
-  until you save a provider, with the API key stored only on this computer and never shown again.
+* **AI settings:** choose local Ollama, an OpenAI-compatible server, OpenRouter (with the model you choose) or Anthropic
+  in the sidebar; optional and off until you save a provider, with the API key stored only on this computer and never
+  shown again.
+* **AI assistant chat:** an off-by-default switch in the sidebar shows a chat button; it uses the same AI settings,
+  shows exactly what each question shares, and never sends the workbook files.
 * **Deleted rows, columns and sheets are now shown in red in the Excel file** (rows in a marked block under the data,
   columns to its right, a removed sheet as a red "Removed - name" tab) instead of only being listed on the summary sheet.
 

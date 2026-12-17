@@ -3,7 +3,7 @@
 All notable changes. This project is a pre-1.0 preview; the result schema is versioned separately
 (`schema_version`, currently 1.0) and only gains optional fields within a version.
 
-## Unreleased
+## 0.1.0-alpha.3 (2026-12-17)
 
 ### Added
 - **AI assistant chat:** an **AI assistant** switch in the sidebar (off at every start) shows a round button at the

@@ -5,7 +5,7 @@ shows the same screens, and never needs a browser or an internet connection to c
 
 ## For users
 
-**Install:** double-click `Yoraito-Setup-0.1.0-alpha.2.exe`, follow the wizard (no administrator rights needed), and open
+**Install:** double-click `Yoraito-Setup-0.1.0-alpha.3.exe`, follow the wizard (no administrator rights needed), and open
 Yoraito from the Start menu. Windows may say "Windows protected your PC" because the installer is not code-signed
 yet: click **More info**, then **Run anyway**.
 
