@@ -1,5 +1,7 @@
 # How the AI assistant works
 
+Developer walk-through with a flow diagram: [`AI_CHATBOT_WORKFLOW.md`](AI_CHATBOT_WORKFLOW.md).
+
 The small round button at the bottom right of the app opens a chat. You ask a question; the app finds the parts
 of your comparison and of its own help that matter for that question; an AI model writes the answer from only
 those parts; the app checks the answer and shows where it came from.

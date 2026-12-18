@@ -129,3 +129,14 @@ def test_a_user_can_still_choose_their_own_provider(tmp_path):
     _env_file(tmp_path, f"OPENROUTER_MODEL={MODEL}\nOPENROUTER_API_KEY={KEY}\n")
     res = client.post("/api/ai/settings", json={"provider": "off"})
     assert res.status_code == 200 and res.json()["configured"] is False  # their saved choice wins
+
+
+def test_the_desktop_apps_data_folder_is_where_its_env_file_is_read(tmp_path, monkeypatch):
+    """The desktop app clears YORAITO_AI_* and points the database at %LOCALAPPDATA%\\Yoraito; the .env goes beside it."""
+    data = tmp_path / "Yoraito"
+    data.mkdir()
+    monkeypatch.delenv("YORAITO_AI_SETTINGS_FILE", raising=False)
+    monkeypatch.setenv("YORAITO_REVIEW_DB", str(data / "reviews.db"))
+    (data / ".env").write_text(f"OPENROUTER_MODEL={MODEL}\nOPENROUTER_API_KEY={KEY}\n", encoding="utf-8")
+    cfg = ai_config.effective_settings()
+    assert cfg["provider"] == "openrouter" and cfg["configured"] is True and cfg["model"] == MODEL
