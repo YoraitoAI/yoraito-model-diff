@@ -36,6 +36,33 @@ This page explains that, step by step, in plain words, and says honestly what th
 Everything in ② and ④ happens on your computer. The only thing that ever leaves it is the request in ③, and only
 to the provider you chose (or nowhere, if you chose Ollama, which runs on your computer).
 
+## Setting it up for everyone (backend key)
+
+An operator can configure the provider once, on the server, so users never see or enter a key: they only switch
+**AI** on and ask.
+
+1. Create a file named `.env` in the app's **data folder** (the folder that holds `reviews.db` and
+   `ai-settings.json`; `YORAITO_ENV_FILE` points at a different file). It is outside the source tree, so it
+   cannot be committed by accident.
+2. Put these lines in it (use your own model and key):
+
+   ```
+   OPENROUTER_MODEL=vendor/model-name
+   OPENROUTER_API_KEY=sk-or-...
+   ```
+
+   The `YORAITO_AI_PROVIDER`, `YORAITO_AI_MODEL` and `YORAITO_AI_API_KEY` names work too, as real environment
+   variables or in the same file. A real environment variable wins over the file. Other names in the file are ignored.
+3. Restart the app. **AI settings** now says AI is already set up; users switch **AI** on and ask.
+
+The key stays on the server: it is never in the code or the installer, never returned by any API, never sent to the
+browser, and never put in the text sent to the model. A user who saves their own choice in **AI settings** (even
+"Off") overrides the backend setup for that installation.
+
+**Important.** This suits a hosted deployment or a machine you control. Do **not** put the key into a desktop
+installer that you hand to customers: anything inside an installed app can be extracted. For customers, run a small
+server that holds the key and have the app call that server.
+
 ## 2. What happens, step by step
 
 **Step 0: switch it on.** In the sidebar, choose a provider in **AI settings** (your own key, or Ollama), then turn

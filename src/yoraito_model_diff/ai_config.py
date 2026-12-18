@@ -6,6 +6,12 @@ database). The API key is write-only through the UI: status responses say
 whether a key is saved but never return it. AI stays off until a provider is
 saved in **AI settings**, or until ``YORAITO_AI_*`` variables are set for
 CLI/MCP use.
+
+An operator can also set the provider up **for everyone, on the backend**, so users only switch AI on and ask:
+put ``YORAITO_AI_PROVIDER`` / ``YORAITO_AI_MODEL`` / ``YORAITO_AI_API_KEY`` in the server's environment, or in a
+``.env`` file in the app's data folder (next to ``ai-settings.json``; ``YORAITO_ENV_FILE`` names another file).
+Inside that ``.env`` the names ``OPENROUTER_API_KEY`` and ``OPENROUTER_MODEL`` also work. The key stays on the
+server: it is never in the code, never returned by the API, and never sent to the browser.
 """
 
 from __future__ import annotations
@@ -55,6 +61,46 @@ def settings_path() -> Path:
     return Path.home() / ".yoraito-model-diff" / "ai-settings.json"
 
 
+def env_file_path() -> Path:
+    """The operator's ``.env`` (outside the source tree, so it cannot be committed by accident)."""
+    override = os.environ.get("YORAITO_ENV_FILE", "").strip()
+    return Path(override).expanduser() if override else settings_path().parent / ".env"
+
+
+_ENV_FILE_KEYS = ("YORAITO_AI_", "OPENROUTER_")
+
+
+def _dotenv() -> dict[str, str]:
+    """``KEY=VALUE`` lines of the operator's ``.env`` for the AI settings only (other names are ignored)."""
+    try:
+        text = env_file_path().read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip().removeprefix("export ").strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key.startswith(_ENV_FILE_KEYS) and value:
+            values[key] = value
+    return values
+
+
+def _env(name: str, file_values: dict[str, str], *aliases: str) -> str:
+    """A setting from the real environment, else from the ``.env`` file (the environment wins)."""
+    for key in (name, *aliases):
+        value = os.environ.get(key, "").strip() if key.startswith("YORAITO_") else ""
+        value = value or file_values.get(key, "")
+        if value:
+            return value
+    return ""
+
+
 def _read_raw() -> dict | None:
     path = settings_path()
     try:
@@ -86,21 +132,24 @@ def _read_saved() -> dict | None:
 def effective_settings() -> dict:
     """The provider configuration in force: saved AI settings first, else ``YORAITO_AI_*`` environment."""
     saved = _read_saved()
+    file_values = _dotenv()
     if saved is not None:
         provider = saved["provider"]
         if provider == "off":
             return {"provider": "off", "model": "", "base_url": "", "api_key": "",
                     "configured": False, "enabled": False, "local": False, "source": "saved"}
-        api_key = saved["api_key"] or os.environ.get("YORAITO_AI_API_KEY", "").strip()
+        api_key = saved["api_key"] or _env("YORAITO_AI_API_KEY", file_values, "OPENROUTER_API_KEY")
         model = saved["model"]
         base_url = saved["base_url"]
         source = "saved"
     else:
-        provider = os.environ.get("YORAITO_AI_PROVIDER", "").strip().lower()
-        api_key = os.environ.get("YORAITO_AI_API_KEY", "").strip()
-        base_url = os.environ.get("YORAITO_AI_BASE_URL", "").strip()
-        model = os.environ.get("YORAITO_AI_MODEL", "").strip()
+        provider = _env("YORAITO_AI_PROVIDER", file_values).lower()
+        api_key = _env("YORAITO_AI_API_KEY", file_values, "OPENROUTER_API_KEY")
+        base_url = _env("YORAITO_AI_BASE_URL", file_values)
+        model = _env("YORAITO_AI_MODEL", file_values, "OPENROUTER_MODEL")
         source = "environment"
+        if not provider and file_values.get("OPENROUTER_API_KEY") and not os.environ.get("YORAITO_AI_API_KEY"):
+            provider = "openrouter"  # the operator's .env names OpenRouter's variables: that is the provider
         if provider == "openai-compatible":
             provider = "openai"
         if not provider:

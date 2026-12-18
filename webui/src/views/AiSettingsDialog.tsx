@@ -89,6 +89,13 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
           computer; the API key is never shown again. AI stays off until you choose a provider.
         </p>
 
+        {status?.source === "environment" && status.configured && (
+          <p className="modal-text">
+            <strong>AI is already set up for this app</strong> by whoever runs it, so there is nothing to enter. Switch
+            AI on in the sidebar and ask. You can still choose your own provider below.
+          </p>
+        )}
+
         <form className="ai-form" onSubmit={submit}>
           <label className="form-field">
             Provider
