@@ -26,6 +26,7 @@ How it fits together, what a reviewer sees and what happens after: [`docs/ARCHIT
 - **Named range tracking** — Added, removed, and changed named ranges
 - **Impact analysis** — Downstream dependents of changed cells
 - **AI summaries (off by default)** — Configure a local Ollama model or a cloud provider in the in-app **AI settings** (or with `YORAITO_AI_*` for the CLI/MCP). A running Ollama alone never turns it on. Every sentence cites the cells it describes, and the reply is checked against the diff: unknown citations are marked `[unverified]` and numbers that appear nowhere in the diff are flagged. The UI shows the exact prompt text that was sent alongside the summary.
+- **AI chat assistant (off by default)** — A small chat at the bottom right once you switch AI on. It answers about your comparisons and about how to use the app, using only the parts of your result and the app's built-in help that match the question, says what each answer was based on, and flags any cell it names that is not in the data. How it works, step by step: [`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md).
 - **Version history** — Save, diff, rollback, and branch models (DuckDB, one history per file). Rollback updates the history only; it does not rewrite your file
 - **Multiple export formats** — Console, HTML, Markdown, JSON, PDF
 - **MCP server** — Expose all operations as MCP tools for AI agents
