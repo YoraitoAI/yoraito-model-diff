@@ -197,12 +197,32 @@ export async function generateAiSummary(fileA: File, fileB: File): Promise<AiSum
 }
 
 /** Turn a failed response into an ApiError carrying the server's message and code. */
+/** A server's "detail" is a sentence, or (for a request it could not read) a list of problems: always show text. */
+function detailText(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((d) => (d && typeof d === "object" && "msg" in d ? String((d as { msg: unknown }).msg) : JSON.stringify(d)));
+    return parts.join("; ") || "The request was not understood.";
+  }
+  return JSON.stringify(detail);
+}
+
+/** "Not Found" or "not understood" from a chat call means the running program is older than this page (it was
+ *  started before an update): it must be closed and started again. */
+export function staleProgramText(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  const status = e instanceof ApiError ? e.status : 0;
+  return status === 404 || status === 422 || /not found/i.test(text)
+    ? "This copy of the program is older than this page and does not support saved chats. Close the program (or its black window) and start it again."
+    : text;
+}
+
 export async function failure(res: Response): Promise<ApiError> {
   let detail = `Request failed (${res.status})`;
   let code: string | null = null;
   try {
     const body = await res.json();
-    if (body.detail) detail = body.detail;
+    if (body.detail) detail = detailText(body.detail);
     if (body.code) code = body.code;
   } catch {
     /* keep default */

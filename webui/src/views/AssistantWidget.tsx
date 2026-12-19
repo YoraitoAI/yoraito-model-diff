@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { assistant, AssistantStatus, ReviewListItem, SavedMessage } from "../api";
+import { assistant, AssistantStatus, ReviewListItem, SavedMessage, staleProgramText } from "../api";
 import { CloseIcon, SendIcon, SparklesIcon, TrashIcon } from "./Icons";
 import Markdown from "./Markdown";
 import ThreadPicker from "./ThreadPicker";
@@ -63,7 +63,7 @@ export default function AssistantWidget({ status, comparisons }: Props) {
         setMessages([...page.messages, ...(waiting ? [{ id: -1, role: "user" as const, content: waiting, sources: [], notes: [] }] : [])]);
         setHasMore(page.has_more);
       })
-      .catch((e) => mine === loadSeq.current && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => mine === loadSeq.current && setError(staleProgramText(e)));
   }, [open, activeId]);
 
   useEffect(() => {
@@ -122,7 +122,7 @@ export default function AssistantWidget({ status, comparisons }: Props) {
       if (activeRef.current === key) {
         setMessages((prev) => prev.filter((m) => m.id !== -1));
         setDraft(question);
-        setError(e instanceof Error ? e.message : String(e));
+        setError(staleProgramText(e));
       }
     } finally {
       inflight.current = null;
