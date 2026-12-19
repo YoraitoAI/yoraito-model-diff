@@ -169,3 +169,15 @@ computer, in the AI settings file, and is never shown again or logged.
 ## The included AI
 
 Builds that carry a proxy address give users a **Yoraito AI** option that needs no key: see [`AI_HOSTED.md`](AI_HOSTED.md) for how the key stays on your server and how usage is limited.
+
+## Saved chats: one per comparison
+
+Each comparison has its own conversation, kept in the review database (`reviews.db`, table `chat_messages`, in the
+app's data folder). Picking another comparison in the chat window shows that comparison's chat, or an empty one, so
+questions about different files never mix. The AI is shown only the last few messages of the chat on screen.
+
+* **Stored as typed, unencrypted**, in the same file as the comparisons. The window says so, and the bin icon clears
+  the chat on screen. Deleting a comparison deletes its chat.
+* Only the newest 200 messages of a chat are kept. The window loads the newest 50 and "Load earlier messages" pages back.
+* The picker loads 20 comparisons at a time and searches file names on the server, so it stays fast with hundreds.
+* Answers are drawn as tables, lists and bold text from a safe Markdown subset (never raw HTML).

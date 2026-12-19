@@ -309,4 +309,53 @@ export const assistant = {
     api<{ context: string }>("/api/assistant/context" + (reviewId ? `?review_id=${encodeURIComponent(reviewId)}` : "")),
   chat: (messages: ChatMessage[], reviewId: string | null) =>
     api<AssistantReply>("/api/assistant/chat", jsonPost({ messages, review_id: reviewId })),
+
+  // One saved conversation per comparison (kept on this computer by the server).
+  /** One page of comparisons for the picker, newest first, with how many messages each chat has. */
+  threads: (query: string, limit: number, offset: number) =>
+    api<ThreadPage>(`/api/assistant/threads?q=${encodeURIComponent(query)}&limit=${limit}&offset=${offset}`),
+  /** The newest messages of a comparison's chat (pass `before` to get older ones). */
+  history: (reviewId: string | null, before?: number) =>
+    api<HistoryPage>(
+      "/api/assistant/history?" +
+        [reviewId ? `review_id=${encodeURIComponent(reviewId)}` : "", before ? `before=${before}` : ""].filter(Boolean).join("&"),
+    ),
+  clear: (reviewId: string | null) =>
+    api<{ cleared: string }>("/api/assistant/history" + (reviewId ? `?review_id=${encodeURIComponent(reviewId)}` : ""), { method: "DELETE" }),
+  /** Ask in a comparison's chat: the server keeps the conversation, so only the new question is sent. */
+  ask: (question: string, reviewId: string | null) =>
+    api<AskReply>("/api/assistant/chat", jsonPost({ question, review_id: reviewId })),
 };
+
+export interface ThreadItem {
+  review_id: string;
+  created_at: string;
+  file_a: string;
+  file_b: string;
+  total_changes: number;
+  messages: number;
+  last_at: string | null;
+}
+export interface ThreadPage {
+  items: ThreadItem[];
+  total: number;
+  latest_id: string | null;
+}
+export interface SavedMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  sources: string[];
+  notes: string[];
+  created_at: string;
+}
+export interface HistoryPage {
+  review_id: string | null;
+  thread: string;
+  messages: SavedMessage[];
+  has_more: boolean;
+}
+export interface AskReply extends AssistantReply {
+  review_id: string | null;
+  messages: SavedMessage[];
+}

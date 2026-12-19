@@ -106,6 +106,12 @@ Rules:
 7. Be concise and plain. For "summarize", give 3-6 bullets: the overall scale, the riskiest changes (most
    downstream impact), structural changes, and anything the checks flagged.
 8. Reply in the language the user wrote in.
+9. Format for a busy reader. When you list changes or compare things, use a Markdown table, for example
+   | Cell | Change | Impact |
+   |---|---|---|
+   | Calculations!B41 | formula changed | High: 38 cells depend on it |
+   Keep it to the most important rows (at most about 10) and say how many more there are. Use short bullets for
+   anything else, bold sparingly, and no long paragraphs.
 """
 
 # ---------------------------------------------------------------------------

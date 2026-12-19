@@ -20,6 +20,7 @@ built to withstand:
   detail goes to the log.
 - **The local web server** accepts only localhost host and origin headers, serves no API docs, and escapes
   content that comes from workbooks.
+- **Assistant chats are saved unencrypted** in the review database on this computer (one chat per comparison; the bin icon clears one, deleting a comparison deletes its chat).
 - **The AI assistant chat is off at every start** and has no settings or key store of its own: it uses the saved AI
   settings. While its switch is off, its routes refuse and nothing is sent. Each question sends the provider only text
   built from recent comparisons and the selected result; "What is shared?" in the chat shows it exactly. File text is
