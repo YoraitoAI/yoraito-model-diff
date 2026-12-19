@@ -24,7 +24,7 @@ built to withstand:
   settings. While its switch is off, its routes refuse and nothing is sent. Each question sends the provider only text
   built from recent comparisons and the selected result; "What is shared?" in the chat shows it exactly. File text is
   placed in a `<data>` block that the model is told to treat as data, never as instructions.
-- **No API key ships inside the app.** Every provider key is entered by the user and stays on their computer.
+- **No API key ships inside the app.** Every provider key is entered by the user and stays on their computer. The optional included AI (`docs/AI_HOSTED.md`) calls the operator's proxy, which holds the key and enforces daily limits; the app only knows the proxy's address.
 - **AI is off by default.** When you configure a provider, the changed values in the summary prompt are sent to
   it, and the UI can show the exact text first. AI never produces numbers, and its output is audited against
   the diff.

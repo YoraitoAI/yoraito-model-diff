@@ -52,9 +52,10 @@ _models_cache: dict[str, tuple[float, list[str]]] = {}
 class LLMError(RuntimeError):
     """A provider request failed; ``status_code`` is the HTTP status when there was one."""
 
-    def __init__(self, message: str, status_code: int | None = None):
+    def __init__(self, message: str, status_code: int | None = None, safe_message: str | None = None):
         super().__init__(message)
         self.status_code = status_code
+        self.safe_message = safe_message  # a reason written by our own proxy, fit to show the user as it is
 
 
 def _probe_ttl() -> float:
@@ -148,6 +149,8 @@ def get_llm_call() -> Callable[[str, str], str] | None:
         base_url = base_url or f"{OLLAMA_URL}/v1"
         model = model or _local_model(base_url, "llama3.2")
         return _make_openai_call(api_key or "ollama", base_url, model)  # Ollama ignores the key
+    if provider == "yoraito":
+        return _make_hosted_call(base_url)
     if provider == "openrouter":
         return _make_openai_call(api_key, base_url or "https://openrouter.ai/api/v1", model, OPENROUTER_HEADERS)
     if provider == "openai":
@@ -186,6 +189,37 @@ def _make_openai_call(api_key: str, base_url: str, model: str,
         choices = reply.get("choices") or [{}]
         message = choices[0].get("message") or {}
         return message.get("content") or ""
+    return llm_call
+
+
+def _make_hosted_call(proxy_url: str) -> Callable[[str, str], str]:
+    """The included Yoraito AI: the proxy holds the key, picks the model and counts questions per installation.
+
+    Nothing secret is sent or kept here. When the proxy refuses (a daily limit, say) its reason is a plain sentence
+    that we show as it is, since we wrote it.
+    """
+    def llm_call(system_prompt: str, user_prompt: str) -> str:
+        body = json.dumps({"system": system_prompt, "prompt": user_prompt, "install_id": ai_config.install_id()}).encode("utf-8")
+        request = urllib.request.Request(proxy_url, data=body, method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=_timeout()) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            reason = None
+            try:
+                reason = str(json.loads(error.read().decode("utf-8")).get("error") or "")[:240] or None
+            except Exception:
+                pass
+            raise LLMError(f"the AI service returned HTTP {error.code}", status_code=error.code, safe_message=reason) from None
+        except TimeoutError:
+            raise LLMError("the AI request timed out") from None
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, TimeoutError):
+                raise LLMError("the AI request timed out") from None
+            raise LLMError("could not reach the AI endpoint") from None
+        except ValueError:
+            raise LLMError("the AI service sent an unreadable answer") from None
+        return str(data.get("reply") or "")
     return llm_call
 
 

@@ -1,0 +1,21 @@
+# Yoraito AI proxy. Deploy steps are in docs/AI_HOSTED.md.
+name = "yoraito-ai-proxy"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Create the counter store once:  npx wrangler kv namespace create USAGE
+# then paste the id it prints below.
+[[kv_namespaces]]
+binding = "USAGE"
+id = "REPLACE_WITH_THE_ID_FROM_THE_COMMAND_ABOVE"
+
+[vars]
+# One fixed model for everyone (pick a cheap one from openrouter.ai/models).
+MODEL = "REPLACE_WITH_A_CHEAP_OPENROUTER_MODEL"
+MAX_TOKENS = "600"          # longest reply, so one question has a small, known cost
+DAILY_PER_INSTALL = "20"    # questions per installation per day
+DAILY_PER_IP = "40"         # questions per network address per day (an office may share one)
+DAILY_GLOBAL = "500"        # questions for everyone together per day: the overall daily budget
+
+# The key is NOT here. Set it as a secret, it is never written to a file:
+#   npx wrangler secret put OPENROUTER_API_KEY

@@ -45,7 +45,8 @@ MAX_TURNS = 8        # earlier messages of the conversation that are sent along
 MAX_MESSAGE_CHARS = 4000
 MAX_REPLY_CHARS = 8000
 
-PROVIDER_LABELS = {"ollama": "Ollama", "openai": "OpenAI", "openrouter": "OpenRouter", "anthropic": "Anthropic"}
+PROVIDER_LABELS = {"ollama": "Ollama", "openai": "OpenAI", "openrouter": "OpenRouter", "anthropic": "Anthropic",
+                   "yoraito": "Yoraito AI"}
 
 
 class AiError(ModelDiffError):
@@ -418,6 +419,9 @@ def build_prompt(context: str, messages: list[dict]) -> str:
 def _provider_error(error: Exception) -> str:
     """A short reason that is safe to show: no endpoints, keys or response bodies."""
     code = getattr(error, "status_code", None)
+    safe = getattr(error, "safe_message", None)
+    if safe:
+        return safe
     text = str(error).lower()
     if "timed out" in text:
         return "The AI request timed out. Try again, or pick a faster model in AI settings."

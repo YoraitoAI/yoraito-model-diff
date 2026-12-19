@@ -165,3 +165,7 @@ computer, in the AI settings file, and is never shown again or logged.
 - The invented-cell check looks at cell references (`Sheet!A1`). It does not verify numbers or prose.
 - It remembers only the last 8 messages of the chat, and nothing between launches.
 - Quality of wording depends on the model you choose. Small local models are weaker at long summaries.
+
+## The included AI
+
+Builds that carry a proxy address give users a **Yoraito AI** option that needs no key: see [`AI_HOSTED.md`](AI_HOSTED.md) for how the key stays on your server and how usage is limited.

@@ -101,6 +101,9 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
             Provider
             <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={busy}>
               <option value="off">Off — no AI calls</option>
+              {(status?.providers || []).includes("yoraito") && (
+                <option value="yoraito">Yoraito AI — included, no key needed (daily limit)</option>
+              )}
               <option value="ollama">Ollama — local model on this computer</option>
               <option value="openai">OpenAI or OpenAI-compatible server</option>
               <option value="openrouter">OpenRouter — one key, many models</option>
@@ -120,7 +123,7 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
             </label>
           )}
 
-          {provider !== "off" && (
+          {provider !== "off" && provider !== "yoraito" && (
             <label className="form-field">
               {provider === "openrouter" ? "Model (required)" : "Model (optional)"}
               <input

@@ -22,7 +22,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PROVIDERS = ("off", "ollama", "openai", "openrouter", "anthropic")
+PROVIDERS = ("off", "ollama", "openai", "openrouter", "anthropic", "yoraito")
+
+# The hosted "Yoraito AI": the app sends questions to the operator's own proxy (proxy/worker.js), which holds the
+# OpenRouter key and enforces the usage limits. The app never holds a key for it. Fill this in once the proxy is
+# deployed (a URL is not a secret); ``YORAITO_AI_PROXY_URL`` in the environment or the data folder's ``.env`` wins.
+DEFAULT_PROXY_URL = ""
 _DEFAULT_BASE = {
     "ollama": "http://localhost:11434/v1",
     "openai": "https://api.openai.com/v1",
@@ -101,6 +106,41 @@ def _env(name: str, file_values: dict[str, str], *aliases: str) -> str:
     return ""
 
 
+def hosted_url(file_values: dict[str, str] | None = None) -> str:
+    """The hosted-AI proxy address ("" when none is set). Must be https, or http on this computer for development."""
+    url = _env("YORAITO_AI_PROXY_URL", _dotenv() if file_values is None else file_values) or DEFAULT_PROXY_URL
+    url = url.strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    if parts.scheme == "https" and parts.netloc:
+        return url
+    if parts.scheme == "http" and is_local_url(url):
+        return url
+    return ""
+
+
+def install_id() -> str:
+    """A random id for this installation, kept next to the settings. It is not a secret: the proxy only uses it to
+    count questions per installation. It says nothing about the user or the computer."""
+    path = settings_path().parent / "install-id"
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+        if len(value) == 32 and all(c in "0123456789abcdef" for c in value):
+            return value
+    except OSError:
+        pass
+    import uuid
+    value = uuid.uuid4().hex
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value, encoding="utf-8")
+    except OSError:
+        pass
+    return value
+
+
 def _read_raw() -> dict | None:
     path = settings_path()
     try:
@@ -157,9 +197,19 @@ def effective_settings() -> dict:
                 provider = "anthropic"
             elif api_key or base_url:
                 provider = "openai"
+            elif hosted_url(file_values):
+                provider = "yoraito"  # nothing else configured: the included, limited AI
             else:
                 return {"provider": "off", "model": "", "base_url": "", "api_key": "",
                         "configured": False, "enabled": False, "local": False, "source": "off"}
+
+    if provider == "yoraito":
+        proxy = hosted_url(file_values)
+        if not proxy:
+            return {"provider": "off", "model": "", "base_url": "", "api_key": "",
+                    "configured": False, "enabled": False, "local": False, "source": source}
+        return {"provider": "yoraito", "model": "", "base_url": proxy, "api_key": "",
+                "configured": True, "enabled": True, "local": is_local_url(proxy), "source": "hosted"}
 
     if provider in ("off", "none") or provider not in _DEFAULT_BASE:
         return {"provider": "off", "model": "", "base_url": "", "api_key": "",
@@ -209,7 +259,7 @@ def public_status() -> dict:
         "saved": _read_saved() is not None,
         "source": cfg["source"],
         "hint": hint,
-        "providers": list(PROVIDERS),
+        "providers": [p for p in PROVIDERS if p != "yoraito" or hosted_url()],  # the included AI only where a proxy exists
     }
 
 
@@ -220,9 +270,14 @@ def save_settings(provider: str, model: str = "", base_url: str = "", api_key: s
     if provider == "openai-compatible":
         provider = "openai"
     if provider not in PROVIDERS:
-        raise ValueError("Provider must be off, ollama, openai, openrouter or anthropic.")
+        raise ValueError("Provider must be off, ollama, openai, openrouter, anthropic or yoraito.")
     if provider == "off":
         _write({"provider": "off"})
+        return public_status()
+    if provider == "yoraito":
+        if not hosted_url():
+            raise ValueError("The included Yoraito AI is not available in this build. Choose another provider.")
+        _write({"provider": "yoraito", "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         return public_status()
 
     model = (model or "").strip()
