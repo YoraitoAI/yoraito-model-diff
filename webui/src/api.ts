@@ -197,12 +197,32 @@ export async function generateAiSummary(fileA: File, fileB: File): Promise<AiSum
 }
 
 /** Turn a failed response into an ApiError carrying the server's message and code. */
+/** A server's "detail" is a sentence, or (for a request it could not read) a list of problems: always show text. */
+function detailText(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((d) => (d && typeof d === "object" && "msg" in d ? String((d as { msg: unknown }).msg) : JSON.stringify(d)));
+    return parts.join("; ") || "The request was not understood.";
+  }
+  return JSON.stringify(detail);
+}
+
+/** "Not Found" or "not understood" from a chat call means the running program is older than this page (it was
+ *  started before an update): it must be closed and started again. */
+export function staleProgramText(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  const status = e instanceof ApiError ? e.status : 0;
+  return status === 404 || status === 422 || /not found/i.test(text)
+    ? "This copy of the program is older than this page and does not support saved chats. Close the program (or its black window) and start it again."
+    : text;
+}
+
 export async function failure(res: Response): Promise<ApiError> {
   let detail = `Request failed (${res.status})`;
   let code: string | null = null;
   try {
     const body = await res.json();
-    if (body.detail) detail = body.detail;
+    if (body.detail) detail = detailText(body.detail);
     if (body.code) code = body.code;
   } catch {
     /* keep default */
@@ -294,6 +314,13 @@ const jsonPost = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** An answer, what it was built from ("Help: ...", the comparison, matching changes) and any warnings about it. */
+export interface AssistantReply {
+  reply: string;
+  sources: string[];
+  notes: string[];
+}
+
 export const assistant = {
   status: () => api<AssistantStatus>("/api/assistant/status"),
   setEnabled: (enabled: boolean) => api<AssistantStatus>("/api/assistant/enabled", jsonPost({ enabled })),
@@ -301,5 +328,54 @@ export const assistant = {
   context: (reviewId: string | null) =>
     api<{ context: string }>("/api/assistant/context" + (reviewId ? `?review_id=${encodeURIComponent(reviewId)}` : "")),
   chat: (messages: ChatMessage[], reviewId: string | null) =>
-    api<{ reply: string }>("/api/assistant/chat", jsonPost({ messages, review_id: reviewId })),
+    api<AssistantReply>("/api/assistant/chat", jsonPost({ messages, review_id: reviewId })),
+
+  // One saved conversation per comparison (kept on this computer by the server).
+  /** One page of comparisons for the picker, newest first, with how many messages each chat has. */
+  threads: (query: string, limit: number, offset: number) =>
+    api<ThreadPage>(`/api/assistant/threads?q=${encodeURIComponent(query)}&limit=${limit}&offset=${offset}`),
+  /** The newest messages of a comparison's chat (pass `before` to get older ones). */
+  history: (reviewId: string | null, before?: number) =>
+    api<HistoryPage>(
+      "/api/assistant/history?" +
+        [reviewId ? `review_id=${encodeURIComponent(reviewId)}` : "", before ? `before=${before}` : ""].filter(Boolean).join("&"),
+    ),
+  clear: (reviewId: string | null) =>
+    api<{ cleared: string }>("/api/assistant/history" + (reviewId ? `?review_id=${encodeURIComponent(reviewId)}` : ""), { method: "DELETE" }),
+  /** Ask in a comparison's chat: the server keeps the conversation, so only the new question is sent. */
+  ask: (question: string, reviewId: string | null) =>
+    api<AskReply>("/api/assistant/chat", jsonPost({ question, review_id: reviewId })),
 };
+
+export interface ThreadItem {
+  review_id: string;
+  created_at: string;
+  file_a: string;
+  file_b: string;
+  total_changes: number;
+  messages: number;
+  last_at: string | null;
+}
+export interface ThreadPage {
+  items: ThreadItem[];
+  total: number;
+  latest_id: string | null;
+}
+export interface SavedMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  sources: string[];
+  notes: string[];
+  created_at: string;
+}
+export interface HistoryPage {
+  review_id: string | null;
+  thread: string;
+  messages: SavedMessage[];
+  has_more: boolean;
+}
+export interface AskReply extends AssistantReply {
+  review_id: string | null;
+  messages: SavedMessage[];
+}

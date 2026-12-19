@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
@@ -45,7 +45,7 @@ from yoraito_model_diff.errors import (
 from yoraito_model_diff.log import configure_logging, get_logger
 from yoraito_model_diff.parser import parse_file
 from yoraito_model_diff.impact import impact_for_cell
-from yoraito_model_diff import assistant
+from yoraito_model_diff import assistant, chat_store
 from yoraito_model_diff.ai_summary import generate_ai_summary
 from yoraito_model_diff.report import generate_markdown, generate_html, generate_json
 from yoraito_model_diff.gsheets import parse_google_sheet_from_env
@@ -319,8 +319,23 @@ class ChatMessage(BaseModel):
 
 
 class ChatBody(BaseModel):
-    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+    """Either ``question`` (the chat window: the server keeps and reloads this comparison's conversation), or the
+    older ``messages`` (stateless: the caller sends the whole conversation and nothing is saved)."""
+
+    messages: list[ChatMessage] | None = Field(default=None, min_length=1, max_length=40)
+    question: str | None = Field(default=None, min_length=1, max_length=assistant.MAX_MESSAGE_CHARS)
     review_id: str | None = Field(default=None, max_length=64)
+
+
+def _thread_for(store: ReviewStore, review_id: str | None) -> tuple[str | None, str]:
+    """The comparison a conversation is about, and the conversation's key. ``None`` means the newest comparison;
+    with no comparisons at all there is only the general conversation."""
+    rid = review_id or store.latest_review_id()
+    if rid is None:
+        return None, chat_store.GENERAL
+    if not store.has_review(rid):
+        raise ReviewError(f"Unknown review: {rid}")
+    return rid, rid
 
 
 @app.get("/api/assistant/status")
@@ -334,23 +349,68 @@ def api_assistant_enabled(body: AiEnabledBody):
 
 
 @app.get("/api/assistant/context")
-def api_assistant_context(review_id: str | None = None):
-    """The exact text a question would send along (so the user can see what is shared). Sends nothing."""
+def api_assistant_context(review_id: str | None = None, question: str | None = Query(default=None, max_length=4000)):
+    """The exact text a question would send along (so the user can see what is shared). Sends nothing.
+
+    With ``question`` it also shows the help topics and changes that question would pull in."""
     store = _review_store()
     try:
-        return JSONResponse(content={"context": assistant.build_context(store, review_id)})
+        return JSONResponse(content={"context": assistant.build_context(store, review_id, question)})
+    finally:
+        store.close()
+
+
+@app.get("/api/assistant/threads")
+def api_assistant_threads(q: str = Query(default="", max_length=100), limit: int = Query(default=20, ge=1, le=100),
+                          offset: int = Query(default=0, ge=0)):
+    """One page of comparisons for the chat picker, newest first, each with its saved-chat size."""
+    store = _review_store()
+    try:
+        return JSONResponse(content=store.list_review_page(q, limit, offset))
+    finally:
+        store.close()
+
+
+@app.get("/api/assistant/history")
+def api_assistant_history(review_id: str | None = None, before: int | None = Query(default=None, ge=1),
+                          limit: int = Query(default=chat_store.PAGE, ge=1, le=200)):
+    """The saved conversation of one comparison (newest page; pass ``before`` for older messages)."""
+    store = _review_store()
+    try:
+        rid, thread = _thread_for(store, review_id)
+        return JSONResponse(content={"review_id": rid, "thread": thread, **store.chat_page(thread, before, limit)})
+    finally:
+        store.close()
+
+
+@app.delete("/api/assistant/history")
+def api_assistant_clear(review_id: str | None = None):
+    """Clear the saved conversation of one comparison. Other comparisons' chats are untouched."""
+    store = _review_store()
+    try:
+        _, thread = _thread_for(store, review_id)
+        store.chat_clear(thread)
+        return JSONResponse(content={"cleared": thread})
     finally:
         store.close()
 
 
 @app.post("/api/assistant/chat")
 def api_assistant_chat(body: ChatBody):
+    if (body.messages is None) == (body.question is None):
+        raise assistant.InvalidQuestion("Send either a question or a list of messages.")
     store = _review_store()
     try:
-        reply = assistant.chat(store, [m.model_dump() for m in body.messages], body.review_id)
+        if body.messages is not None:
+            result = assistant.answer(store, [m.model_dump() for m in body.messages], body.review_id)
+            return JSONResponse(content=result)
+        rid, thread = _thread_for(store, body.review_id)
+        history = store.chat_turns(thread, assistant.MAX_TURNS - 1)
+        result = assistant.answer(store, history + [{"role": "user", "content": body.question}], rid)
+        saved = store.chat_add(thread, body.question, result["reply"], result["sources"], result["notes"])
+        return JSONResponse(content={**result, "review_id": rid, "messages": saved})
     finally:
         store.close()
-    return JSONResponse(content={"reply": reply})
 
 
 @app.get("/api/health")

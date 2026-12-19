@@ -89,11 +89,21 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
           computer; the API key is never shown again. AI stays off until you choose a provider.
         </p>
 
+        {status?.source === "environment" && status.configured && (
+          <p className="modal-text">
+            <strong>AI is already set up for this app</strong> by whoever runs it, so there is nothing to enter. Switch
+            AI on in the sidebar and ask. You can still choose your own provider below.
+          </p>
+        )}
+
         <form className="ai-form" onSubmit={submit}>
           <label className="form-field">
             Provider
             <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={busy}>
               <option value="off">Off — no AI calls</option>
+              {(status?.providers || []).includes("yoraito") && (
+                <option value="yoraito">Yoraito AI — included, no key needed (daily limit)</option>
+              )}
               <option value="ollama">Ollama — local model on this computer</option>
               <option value="openai">OpenAI or OpenAI-compatible server</option>
               <option value="openrouter">OpenRouter — one key, many models</option>
@@ -113,7 +123,7 @@ export default function AiSettingsDialog({ status, onClose, onSaved }: Props) {
             </label>
           )}
 
-          {provider !== "off" && (
+          {provider !== "off" && provider !== "yoraito" && (
             <label className="form-field">
               {provider === "openrouter" ? "Model (required)" : "Model (optional)"}
               <input

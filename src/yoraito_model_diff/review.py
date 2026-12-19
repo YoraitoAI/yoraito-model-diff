@@ -23,6 +23,7 @@ from pathlib import Path
 
 import duckdb
 
+from yoraito_model_diff import chat_store
 from yoraito_model_diff.errors import ModelDiffError
 from yoraito_model_diff.schema import Decision, DiffReport, Review
 
@@ -149,8 +150,52 @@ class ReviewStore:
             )
         """)
 
+        chat_store.ensure_schema(self._conn)
+
     def close(self):
         self._conn.close()
+
+    # ------------------------------------------------------------------ assistant chats (see chat_store.py)
+
+    def has_review(self, review_id: str) -> bool:
+        return self._conn.execute("SELECT 1 FROM reviews WHERE review_id = ?", [review_id]).fetchone() is not None
+
+    def latest_review_id(self) -> str | None:
+        """The newest comparison that is not archived."""
+        row = self._conn.execute(
+            "SELECT r.review_id FROM reviews r LEFT JOIN archived_reviews a ON a.review_id = r.review_id "
+            "WHERE a.review_id IS NULL ORDER BY r.created_at DESC LIMIT 1").fetchone()
+        return row[0] if row else None
+
+    def list_review_page(self, query: str = "", limit: int = 20, offset: int = 0) -> dict:
+        """One page of non-archived comparisons, newest first, each with its saved-chat size (for the chat picker)."""
+        limit = max(1, min(int(limit), 100))
+        offset = max(0, int(offset))
+        like = "%" + query.strip().lower().replace("%", "").replace("_", "") + "%"
+        where = ("a.review_id IS NULL AND (? = '%%' OR lower(r.file_a) LIKE ? OR lower(r.file_b) LIKE ?)")
+        base = "FROM reviews r LEFT JOIN archived_reviews a ON a.review_id = r.review_id " \
+               "LEFT JOIN review_meta m ON m.review_id = r.review_id WHERE " + where
+        total = int(self._conn.execute("SELECT count(*) " + base, [like, like, like]).fetchone()[0])
+        rows = self._conn.execute(
+            "SELECT r.review_id, r.created_at, r.file_a, r.file_b, m.total_changes " + base +
+            " ORDER BY r.created_at DESC LIMIT ? OFFSET ?", [like, like, like, limit, offset]).fetchall()
+        stats = chat_store.counts(self._conn, [r[0] for r in rows])
+        items = [{"review_id": r[0], "created_at": str(r[1]), "file_a": r[2], "file_b": r[3],
+                  "total_changes": r[4] if r[4] is not None else 0,
+                  "messages": stats.get(r[0], (0, None))[0], "last_at": stats.get(r[0], (0, None))[1]} for r in rows]
+        return {"items": items, "total": total, "latest_id": self.latest_review_id()}
+
+    def chat_page(self, thread: str, before: int | None = None, limit: int = chat_store.PAGE) -> dict:
+        return chat_store.page(self._conn, thread, before, limit)
+
+    def chat_turns(self, thread: str, limit: int) -> list[dict]:
+        return chat_store.recent_turns(self._conn, thread, limit)
+
+    def chat_add(self, thread: str, question: str, reply: str, sources: list[str], notes: list[str]) -> list[dict]:
+        return chat_store.add_exchange(self._conn, thread, question, reply, sources, notes)
+
+    def chat_clear(self, thread: str) -> None:
+        chat_store.clear(self._conn, thread)
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -205,6 +250,7 @@ class ReviewStore:
             raise ReviewSigned(f"Review {review_id} is signed off. Deleting it removes the signed record.")
         for table in ("decisions", "signing_keys", "archived_reviews", "review_meta", "reviews"):
             self._conn.execute(f"DELETE FROM {table} WHERE review_id = ?", [review_id])
+        chat_store.clear(self._conn, review_id)  # its saved assistant chat goes with it
         delete_review_files(review_id)
 
     def decide(self, review_id: str, target: str, choice: str, comment: str = "",

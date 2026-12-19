@@ -1,11 +1,16 @@
-import { KeyboardEvent, useEffect, useRef, useState } from "react";
-import { assistant, AssistantStatus, ChatMessage, ReviewListItem } from "../api";
+import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { assistant, AssistantStatus, ReviewListItem, SavedMessage, staleProgramText } from "../api";
 import { CloseIcon, SendIcon, SparklesIcon, TrashIcon } from "./Icons";
+import Markdown from "./Markdown";
+import ThreadPicker from "./ThreadPicker";
 
 interface Props {
   status: AssistantStatus;
   comparisons: ReviewListItem[] | null;
 }
+
+/** A message on screen: saved ones have a real id; the question being answered has a negative one. */
+type Shown = Omit<SavedMessage, "created_at"> & { created_at?: string };
 
 const SUGGESTIONS = [
   "Summarize this report",
@@ -14,66 +19,128 @@ const SUGGESTIONS = [
   "What did I compare recently?",
 ];
 
-/** Comparison times are stored as this computer's local time (the Activity Log reads them the same way). */
-function shortDate(value: string): string {
-  const d = new Date(value.replace(" ", "T"));
-  return isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
-/** The small round AI button at the bottom right, and the chat it opens. Only shown while AI is switched on. */
+/** The small round AI button at the bottom right, and the chat it opens. Only shown while AI is switched on.
+ *
+ *  Each comparison has its own saved conversation. Picking another comparison shows that comparison's chat (or an
+ *  empty one), so questions about different files never mix. */
 export default function AssistantWidget({ status, comparisons }: Props) {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<Shown[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<string | null>(null); // the conversation a question is being answered for
   const [error, setError] = useState<string | null>(null);
-  const [reviewId, setReviewId] = useState<string>(""); // "" = the most recent comparison
+  const [picked, setPicked] = useState<string>("");
   const [shared, setShared] = useState<string | null>(null);
   const [showShared, setShowShared] = useState(false);
+  const [chatVersion, setChatVersion] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const keepScroll = useRef(false);
+  const loadSeq = useRef(0);
+  const inflight = useRef<{ key: string; question: string } | null>(null);
 
-  const recent = (comparisons ?? []).filter((c) => !c.archived).slice().reverse().slice(0, 10);
-  // A comparison picked earlier may have been deleted since.
-  const selected = recent.some((c) => c.review_id === reviewId) ? reviewId : "";
+  const live = (comparisons ?? []).filter((c) => !c.archived);
+  const latestId = live.length ? live[live.length - 1].review_id : "";
+  // A comparison picked earlier may have been deleted since; then the newest one is shown.
+  const activeId = live.some((c) => c.review_id === picked) ? picked : latestId;
+  const activeRef = useRef(activeId);
+  activeRef.current = activeId;
+  const busy = pending !== null && pending === activeId;
+
+  // Show the saved conversation of the selected comparison (newest page; "Load earlier" fetches older ones).
+  useEffect(() => {
+    if (!open) return;
+    const mine = ++loadSeq.current;
+    setMessages([]);
+    setHasMore(false);
+    setError(null);
+    assistant
+      .history(activeId || null)
+      .then((page) => {
+        if (mine !== loadSeq.current) return;
+        const waiting = inflight.current && inflight.current.key === activeId ? inflight.current.question : null;
+        setMessages([...page.messages, ...(waiting ? [{ id: -1, role: "user" as const, content: waiting, sources: [], notes: [] }] : [])]);
+        setHasMore(page.has_more);
+      })
+      .catch((e) => mine === loadSeq.current && setError(staleProgramText(e)));
+  }, [open, activeId]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
+    if (keepScroll.current) keepScroll.current = false;
+    else endRef.current?.scrollIntoView({ block: "end" });
   }, [messages, busy, open]);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
-  }, [open]);
+  }, [open, activeId]);
 
   // What is shared is looked up when it is shown, and again when the comparison it is about changes.
   useEffect(() => {
     if (!showShared) return;
     let stale = false;
     setShared(null);
-    assistant.context(selected || null)
+    assistant
+      .context(activeId || null)
       .then((r) => !stale && setShared(r.context))
       .catch((e) => !stale && setShared(e instanceof Error ? e.message : String(e)));
     return () => {
       stale = true;
     };
-  }, [showShared, selected, comparisons]);
+  }, [showShared, activeId, comparisons]);
+
+  const loadEarlier = useCallback(() => {
+    const oldest = messages.find((m) => m.id > 0);
+    if (!oldest) return;
+    const mine = loadSeq.current;
+    assistant
+      .history(activeId || null, oldest.id)
+      .then((page) => {
+        if (mine !== loadSeq.current) return;
+        keepScroll.current = true;
+        setMessages((prev) => [...page.messages, ...prev]);
+        setHasMore(page.has_more);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [messages, activeId]);
 
   const send = async (text: string) => {
     const question = text.trim();
-    if (!question || busy) return;
-    const next: ChatMessage[] = [...messages, { role: "user", content: question }];
-    setMessages(next);
+    if (!question || pending !== null) return;
+    const key = activeId;
+    setMessages((prev) => [...prev, { id: -1, role: "user", content: question, sources: [], notes: [] }]);
     setDraft("");
     setError(null);
-    setBusy(true);
+    setPending(key);
+    inflight.current = { key, question };
     try {
-      const r = await assistant.chat(next, selected || null);
-      setMessages([...next, { role: "assistant", content: r.reply }]);
+      const r = await assistant.ask(question, key || null);
+      // The server saved both messages under this comparison. Show them only if it is still the one on screen.
+      if (activeRef.current === key) setMessages((prev) => [...prev.filter((m) => m.id !== -1), ...r.messages]);
+      setChatVersion((v) => v + 1);
+    } catch (e) {
+      if (activeRef.current === key) {
+        setMessages((prev) => prev.filter((m) => m.id !== -1));
+        setDraft(question);
+        setError(staleProgramText(e));
+      }
+    } finally {
+      inflight.current = null;
+      setPending(null);
+      inputRef.current?.focus();
+    }
+  };
+
+  const clearChat = async () => {
+    if (!window.confirm("Clear this comparison's chat? Other comparisons' chats are not affected.")) return;
+    try {
+      await assistant.clear(activeId || null);
+      setMessages([]);
+      setHasMore(false);
+      setError(null);
+      setChatVersion((v) => v + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-      inputRef.current?.focus();
     }
   };
 
@@ -86,6 +153,7 @@ export default function AssistantWidget({ status, comparisons }: Props) {
   };
 
   const where = status.local ? "Runs on this computer" : `Questions go to ${status.label}`;
+  const hasSaved = messages.some((m) => m.id > 0);
 
   return (
     <div className="assistant">
@@ -99,8 +167,8 @@ export default function AssistantWidget({ status, comparisons }: Props) {
               <strong>Yoraito AI</strong>
               <span>{where}</span>
             </div>
-            {messages.length > 0 && (
-              <button type="button" className="icon-btn" onClick={() => { setMessages([]); setError(null); }} title="Clear chat" aria-label="Clear chat">
+            {hasSaved && (
+              <button type="button" className="icon-btn" onClick={() => void clearChat()} title="Clear this chat" aria-label="Clear this chat">
                 <TrashIcon size={15} />
               </button>
             )}
@@ -109,39 +177,50 @@ export default function AssistantWidget({ status, comparisons }: Props) {
             </button>
           </header>
 
-          <label className="assistant-about">
+          <div className="assistant-about">
             <span>About</span>
-            <select value={selected} onChange={(e) => setReviewId(e.target.value)} disabled={recent.length === 0}>
-              <option value="">{recent.length ? "Latest comparison" : "No comparisons yet"}</option>
-              {recent.map((c) => (
-                <option key={c.review_id} value={c.review_id}>
-                  {c.file_a} → {c.file_b} · {shortDate(c.created_at)}
-                </option>
-              ))}
-            </select>
-          </label>
+            <ThreadPicker comparisons={live} activeId={activeId} latestId={latestId} refreshKey={chatVersion} onPick={setPicked} />
+          </div>
 
           <div className="assistant-body" aria-live="polite">
-            {messages.length === 0 && (
+            {hasMore && (
+              <button type="button" className="thread-more" onClick={loadEarlier}>
+                Load earlier messages
+              </button>
+            )}
+            {messages.length === 0 && !error && (
               <div className="assistant-empty">
                 <p>
-                  Ask about the result, the Excel file, or your recent comparisons.
-                  {recent.length === 0 && " Compare two files first to ask about their changes."}
+                  {live.length === 0
+                    ? "Compare two files first to ask about their changes. You can still ask how the app works."
+                    : "New chat for this comparison. Ask about its changes, the Excel file, or how the app works."}
                 </p>
                 <div className="assistant-chips">
                   {SUGGESTIONS.map((s) => (
-                    <button key={s} type="button" className="chip-btn" onClick={() => void send(s)} disabled={busy}>
+                    <button key={s} type="button" className="chip-btn" onClick={() => void send(s)} disabled={pending !== null}>
                       {s}
                     </button>
                   ))}
                 </div>
               </div>
             )}
-            {messages.map((m, i) => (
-              <div key={i} className={"bubble " + (m.role === "user" ? "from-user" : "from-ai")}>
-                {m.content}
-              </div>
-            ))}
+            {messages.map((m, i) =>
+              m.role === "user" ? (
+                <div key={m.id > 0 ? m.id : `u${i}`} className="bubble from-user">
+                  {m.content}
+                </div>
+              ) : (
+                <div key={m.id} className="bubble from-ai">
+                  <Markdown text={m.content} />
+                  {m.notes?.map((n) => (
+                    <div key={n} className="bubble-note warn">
+                      {n}
+                    </div>
+                  ))}
+                  {!!m.sources?.length && <div className="bubble-note">Based on: {m.sources.join(" · ")}</div>}
+                </div>
+              ),
+            )}
             {busy && <div className="bubble from-ai thinking">Thinking…</div>}
             {error && <div className="bubble error">{error}</div>}
             <div ref={endRef} />
@@ -152,6 +231,9 @@ export default function AssistantWidget({ status, comparisons }: Props) {
               <div className="assistant-shared-head">
                 <strong>What is shared</strong> with every question{status.local ? " (it stays on this computer)" : ""}:
               </div>
+              <p className="assistant-shared-hint">
+                Each question also carries the few help topics and changes that match it. They are listed under the answer.
+              </p>
               <pre>{shared ?? "Loading…"}</pre>
             </div>
           )}
@@ -167,12 +249,15 @@ export default function AssistantWidget({ status, comparisons }: Props) {
               placeholder="Ask about your comparison…"
               aria-label="Your question"
             />
-            <button type="button" className="send-btn" onClick={() => void send(draft)} disabled={busy || !draft.trim()} aria-label="Send">
+            <button type="button" className="send-btn" onClick={() => void send(draft)} disabled={pending !== null || !draft.trim()} aria-label="Send">
               <SendIcon size={17} />
             </button>
-            <button type="button" className="link-btn" onClick={() => setShowShared((v) => !v)}>
-              {showShared ? "Hide what is shared" : "What is shared?"}
-            </button>
+            <div className="assistant-foot-links">
+              <button type="button" className="link-btn" onClick={() => setShowShared((v) => !v)}>
+                {showShared ? "Hide what is shared" : "What is shared?"}
+              </button>
+              <span className="assistant-privacy">Chats are saved on this computer, one per comparison.</span>
+            </div>
           </footer>
         </section>
       )}
