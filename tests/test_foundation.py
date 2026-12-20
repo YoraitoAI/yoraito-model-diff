@@ -10,7 +10,7 @@ sys.path.insert(0, "src")
 
 def test_import_package():
     import yoraito_model_diff
-    assert yoraito_model_diff.__version__ == "0.1.0a4"
+    assert yoraito_model_diff.__version__ == "0.1.0a5"
 
 
 def test_cli_help():

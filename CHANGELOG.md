@@ -3,6 +3,14 @@
 All notable changes. This project is a pre-1.0 preview; the result schema is versioned separately
 (`schema_version`, currently 1.0) and only gains optional fields within a version.
 
+## 0.1.0-alpha.5 (2026-12-20)
+
+### Added
+- **AI assistant grounded in the app and the question:** local keyword retrieval picks the app help topics and the changes of the selected comparison that match the question, on top of the comparison digest; the answer lists what it used ("Based on …") and flags any cell it names that is not in the data it was given.
+- **Saved chats:** one conversation per comparison in the local review database, with a searchable picker, "Load earlier", clear chat, and deletion with its comparison. Answers render as Markdown tables, lists and bold text (as plain text nodes, never HTML).
+- **Optional hosted AI proxy:** `proxy/worker.js` (Cloudflare Worker) keeps an OpenRouter key server-side, fixes one model and enforces daily per-install, per-IP and global caps; the included **Yoraito AI** provider is offered only when `YORAITO_AI_PROXY_URL` is configured (`docs/AI_HOSTED.md`).
+- **Operator setup:** `YORAITO_AI_*` settings can come from a `.env` file in the app data folder (`YORAITO_ENV_FILE` overrides), and `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` in that file are recognised.
+
 ## 0.1.0-alpha.4 (2026-12-17)
 
 ### Changed
